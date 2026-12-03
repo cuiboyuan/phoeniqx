@@ -213,93 +213,100 @@ int main(int argc, char** argv)
         EncoderPositions start_encoder_positions = robot.read_raw_positions();
 
         uint64_t observation_id = 0;
+        std::cout << "Entering main loop." << std::endl;
+        try {
+            while (running &&
+                observation_id <
+                    static_cast<uint64_t>(config.max_chunks)) {
 
-        while (running &&
-               observation_id <
-                   static_cast<uint64_t>(config.max_chunks)) {
+                ++observation_id;
 
-            ++observation_id;
+                // 1. Collect camera observations concurrently.
+                auto overhead_future = std::async(
+                    std::launch::async,
+                    [&] { return overhead.capture(); }
+                );
 
-            // 1. Collect camera observations concurrently.
-            auto overhead_future = std::async(
-                std::launch::async,
-                [&] { return overhead.capture(); }
-            );
+                auto wrist_future = std::async(
+                    std::launch::async,
+                    [&] { return wrist.capture(); }
+                );
 
-            auto wrist_future = std::async(
-                std::launch::async,
-                [&] { return wrist.capture(); }
-            );
+                // 2. Collect calibrated robot positions.
+                auto positions = robot.read_calibrated_positions();
 
-            // 2. Collect calibrated robot positions.
-            auto positions = robot.read_calibrated_positions();
+                auto overhead_image = overhead_future.get();
+                auto wrist_image = wrist_future.get();
 
-            auto overhead_image = overhead_future.get();
-            auto wrist_image = wrist_future.get();
-
-            if (!running) {
-                break;
-            }
-
-            // 3. Request synchronous policy inference.
-            auto start = Clock::now();
-
-            auto actions = policy.infer(
-                observation_id,
-                positions,
-                config.task,
-                overhead_image,
-                wrist_image
-            );
-
-            auto latency = std::chrono::duration_cast<
-                std::chrono::milliseconds
-            >(Clock::now() - start);
-
-            std::cout
-                << "Observation: " << observation_id
-                << ", inference latency: "
-                << latency.count() << " ms"
-                << ", actions received: "
-                << actions.size()
-                << std::endl;
-
-            // Dry run: display actions without moving motors.
-            if (!config.execute) {
-                std::cout
-                    << json(actions).dump(2)
-                    << std::endl;
-
-                break;
-            }
-
-            // 4. Execute a subset of the action chunk.
-            auto count = std::min(
-                actions.size(),
-                static_cast<std::size_t>(
-                    config.execution_horizon
-                )
-            );
-
-            for (std::size_t i = 0;
-                 i < count && running;
-                 ++i) {
-
-                auto deadline = Clock::now() + period;
-
-                robot.write_calibrated_positions(actions[i]);
-
-                if (Clock::now() > deadline) {
-                    throw std::runtime_error(
-                        "Action execution deadline missed"
-                    );
+                if (!running) {
+                    break;
                 }
 
-                std::this_thread::sleep_until(deadline);
-            }
+                // 3. Request synchronous policy inference.
+                auto start = Clock::now();
 
-            // 5. Repeat with a fresh observation.
+                auto actions = policy.infer(
+                    observation_id,
+                    positions,
+                    config.task,
+                    overhead_image,
+                    wrist_image
+                );
+
+                auto latency = std::chrono::duration_cast<
+                    std::chrono::milliseconds
+                >(Clock::now() - start);
+
+                std::cout
+                    << "Observation: " << observation_id
+                    << ", inference latency: "
+                    << latency.count() << " ms"
+                    << ", actions received: "
+                    << actions.size()
+                    << std::endl;
+
+                // Dry run: display actions without moving motors.
+                if (!config.execute) {
+                    std::cout
+                        << json(actions).dump(2)
+                        << std::endl;
+
+                    break;
+                }
+
+                // 4. Execute a subset of the action chunk.
+                auto count = std::min(
+                    actions.size(),
+                    static_cast<std::size_t>(
+                        config.execution_horizon
+                    )
+                );
+
+                for (std::size_t i = 0;
+                    i < count && running;
+                    ++i) {
+
+                    auto deadline = Clock::now() + period;
+
+                    robot.write_calibrated_positions(actions[i]);
+
+                    if (Clock::now() > deadline) {
+                        throw std::runtime_error(
+                            "Action execution deadline missed"
+                        );
+                    }
+
+                    std::this_thread::sleep_until(deadline);
+                }
+
+                // 5. Repeat with a fresh observation.
+            }
+        } catch (const std::exception& error) {
+            std::cout << "Main loop is interrupted due to an error." << std::endl;
+            std::cerr << "Error in main loop: " << error.what() << std::endl;
+            exit_code = 1;
         }
+        std::cout << "Exiting main loop." << std::endl;
 
         if (config.execute) {
             std::cout << "Returning to start positions..." << std::endl;
