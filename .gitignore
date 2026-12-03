@@ -1,2 +1,5 @@
 **/build/*
-.local_setup.sh
+.local*
+*.png
+*.jpg
+*.jpeg

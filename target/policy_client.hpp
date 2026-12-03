@@ -1,0 +1,219 @@
+#pragma once
+
+#include <curl/curl.h>
+
+#include <memory>
+#include <string>
+#include <vector>
+#include <stdexcept>
+
+#include "camera.hpp"
+#include "robot.hpp"
+
+using json = nlohmann::json;
+using ActionChunk = std::vector<JointPositions>;
+
+class PolicyClient {
+public:
+    PolicyClient(const std::string& ip, int port)
+        : url_(
+            "http://" + ip + ":" +
+            std::to_string(port) + "/infer"
+        )
+    {
+        curl_ = curl_easy_init();
+
+        if (!curl_) {
+            throw std::runtime_error("curl initialization failed");
+        }
+    }
+
+    ~PolicyClient()
+    {
+        curl_easy_cleanup(curl_);
+    }
+
+    PolicyClient(const PolicyClient&) = delete;
+    PolicyClient& operator=(const PolicyClient&) = delete;
+
+    ActionChunk infer(
+        uint64_t observation_id,
+        const JointPositions& positions,
+        const std::string& task,
+        const CameraFrame& overhead,
+        const CameraFrame& wrist)
+    {
+        json metadata = {
+            {"observation_id", observation_id},
+            {"joint_positions", positions},
+            {"task", task},
+            {"image_format", "yuyv"},
+
+            {"overhead", {
+                {"width", overhead.width},
+                {"height", overhead.height}
+            }},
+
+            {"wrist", {
+                {"width", wrist.width},
+                {"height", wrist.height}
+            }}
+        };
+
+        std::string metadata_str = metadata.dump();
+        std::string response;
+
+        curl_easy_reset(curl_);
+
+        using MimePtr = std::unique_ptr<
+            curl_mime, decltype(&curl_mime_free)
+        >;
+
+        MimePtr mime(
+            curl_mime_init(curl_),
+            curl_mime_free
+        );
+
+        if (!mime) {
+            throw std::runtime_error("MIME initialization failed");
+        }
+
+        // Robot state and task.
+        auto* part = curl_mime_addpart(mime.get());
+
+        curl_mime_name(part, "metadata");
+        curl_mime_data(
+            part,
+            metadata_str.c_str(),
+            metadata_str.size()
+        );
+
+        // Camera observations.
+        add_image(mime.get(), "overhead", overhead);
+        add_image(mime.get(), "wrist", wrist);
+
+        curl_easy_setopt(curl_, CURLOPT_URL, url_.c_str());
+        curl_easy_setopt(curl_, CURLOPT_MIMEPOST, mime.get());
+
+        curl_easy_setopt(
+            curl_, CURLOPT_WRITEFUNCTION, &write_callback
+        );
+
+        curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &response);
+        curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT_MS, 3000L);
+        curl_easy_setopt(curl_, CURLOPT_TIMEOUT_MS, 60000L);
+        curl_easy_setopt(curl_, CURLOPT_NOSIGNAL, 1L);
+
+        CURLcode result = curl_easy_perform(curl_);
+
+        long status = 0;
+        curl_easy_getinfo(
+            curl_, CURLINFO_RESPONSE_CODE, &status
+        );
+
+        curl_easy_setopt(
+            curl_, CURLOPT_MIMEPOST,
+            static_cast<curl_mime*>(nullptr)
+        );
+
+        if (result != CURLE_OK) {
+            throw std::runtime_error(
+                curl_easy_strerror(result)
+            );
+        }
+
+        if (status != 200) {
+            throw std::runtime_error(
+                "HTTP " + std::to_string(status) +
+                ": " + response
+            );
+        }
+
+        json body = json::parse(response);
+
+        if (body.at("observation_id").get<uint64_t>()
+                != observation_id) {
+
+            throw std::runtime_error("Observation ID mismatch");
+        }
+
+        const auto& action_data = body.at("actions");
+
+        if (!action_data.is_array() || action_data.empty()) {
+            throw std::runtime_error("Invalid action chunk");
+        }
+
+        ActionChunk actions;
+
+        for (const auto& action : action_data) {
+            if (!action.is_array() || action.size() != 6) {
+                throw std::runtime_error("Invalid action shape");
+            }
+
+            auto positions = action.get<JointPositions>();
+
+            for (double position : positions) {
+                if (!std::isfinite(position)) {
+                    throw std::runtime_error("Invalid action value");
+                }
+            }
+
+            actions.push_back(positions);
+        }
+
+        return actions;
+    }
+
+private:
+    CURL* curl_;
+    std::string url_;
+
+    static void add_image(
+    curl_mime* mime,
+    const std::string& name,
+    const CameraFrame& image)
+    {
+        auto* part = curl_mime_addpart(mime);
+
+        if (!part) {
+            throw std::runtime_error(
+                "Failed to create image MIME part"
+            );
+        }
+
+        curl_mime_name(part, name.c_str());
+
+        curl_mime_filename(
+            part,
+            (name + ".yuyv").c_str()
+        );
+
+        curl_mime_type(
+            part,
+            "application/octet-stream"
+        );
+
+        curl_mime_data(
+            part,
+            reinterpret_cast<const char*>(
+                image.bytes.data()
+            ),
+            image.bytes.size()
+        );
+    }
+
+    static size_t write_callback(
+        char* data,
+        size_t size,
+        size_t count,
+        void* context)
+    {
+        auto* response = static_cast<std::string*>(context);
+
+        const auto length = size * count;
+
+        response->append(data, length);
+
+        return length;
+    }
+};
