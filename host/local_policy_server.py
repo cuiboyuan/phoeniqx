@@ -1,5 +1,6 @@
 
 import argparse
+import copy
 import json
 import logging
 import threading
@@ -428,10 +429,15 @@ def main():
 
     app = create_app(server)
 
+    log_config = copy.deepcopy(uvicorn.config.LOGGING_CONFIG)
+    for formatter in log_config["formatters"].values():
+        formatter["fmt"] = "%(asctime)s " + formatter["fmt"]
+
     uvicorn.run(
         app,
         host=args.host,
-        port=args.port
+        port=args.port,
+        log_config=log_config
     )
 
 
