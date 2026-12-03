@@ -20,7 +20,7 @@ qnx_clean() {
 
 
 # Transfer compiled binaries to Raspberry Pi
-qnx_load() (
+qnx_deploy() (
     shopt -s nullglob
 
     local binaries=()
@@ -50,26 +50,24 @@ rpi_ssh() {
 
 
 # Transfer files between host and Raspberry Pi
-rpi() {
-    if [[ $# -ne 3 ]]; then
-        echo "Usage:"
-        echo "  rpi pull <remote_path> <local_path>"
-        echo "  rpi push <local_path> <remote_path>"
+rpi_pull() {
+    if [[ $# -ne 2 ]]; then
+        echo "Usage: rpi_pull <remote_path> <local_path>"
         return 1
     fi
 
-    case "$1" in
-        pull)
-            scp -r "$RPI_HOST:$2" "$3"
-            ;;
-        push)
-            scp -r "$2" "$RPI_HOST:$3"
-            ;;
-        *)
-            echo "Unknown command: $1"
-            return 1
-            ;;
-    esac
+    scp -r "$RPI_HOST:$1" "$2"
+}
+
+
+# Upload files to Raspberry Pi
+rpi_push() {
+    if [[ $# -ne 2 ]]; then
+        echo "Usage: rpi_push <local_path> <remote_path>"
+        return 1
+    fi
+
+    scp -r "$1" "$RPI_HOST:$2"
 }
 
 
@@ -81,10 +79,10 @@ Available commands:
 
   qnx_build                 Build QNX applications
   qnx_clean                 Remove QNX build directory
-  qnx_load                  Deploy binaries to Raspberry Pi
+  qnx_deploy                Deploy binaries to Raspberry Pi
   rpi_ssh                   Connect to Raspberry Pi
-  rpi pull <src> <dst>      Download from Raspberry Pi
-  rpi push <src> <dst>      Upload to Raspberry Pi
+  rpi_pull <src> <dst>      Download from Raspberry Pi
+  rpi_push <src> <dst>      Upload to Raspberry Pi
   qnx_help                  Display available commands
 
 EOF
