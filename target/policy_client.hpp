@@ -13,6 +13,11 @@
 using json = nlohmann::json;
 using ActionChunk = std::vector<JointPositions>;
 
+struct CameraOrientation {
+    int rotation = 0;
+    std::string flip = "none";
+};
+
 class PolicyClient {
 public:
     PolicyClient(const std::string& ip, int port)
@@ -41,7 +46,9 @@ public:
         const JointPositions& positions,
         const std::string& task,
         const CameraFrame& overhead,
-        const CameraFrame& wrist)
+        const CameraFrame& wrist,
+        const CameraOrientation& overhead_orientation = {},
+        const CameraOrientation& wrist_orientation = {})
     {
         json metadata = {
             {"observation_id", observation_id},
@@ -51,12 +58,16 @@ public:
 
             {"overhead", {
                 {"width", overhead.width},
-                {"height", overhead.height}
+                {"height", overhead.height},
+                {"rotation", overhead_orientation.rotation},
+                {"flip", overhead_orientation.flip}
             }},
 
             {"wrist", {
                 {"width", wrist.width},
-                {"height", wrist.height}
+                {"height", wrist.height},
+                {"rotation", wrist_orientation.rotation},
+                {"flip", wrist_orientation.flip}
             }}
         };
 

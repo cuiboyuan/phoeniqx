@@ -15,6 +15,9 @@ struct Config {
     int overhead_camera_id = -1;
     int wrist_camera_id = -1;
 
+    CameraOrientation overhead_orientation;
+    CameraOrientation wrist_orientation;
+
     std::string policy_server_ip;
     int policy_server_port = 8000;
 
@@ -37,6 +40,34 @@ void stop_handler(int)
     running = 0;
 }
 
+int parse_rotation(const std::string& value)
+{
+    if (value != "0" &&
+        value != "90" &&
+        value != "180" &&
+        value != "270") {
+        throw std::runtime_error(
+            "Invalid camera rotation: " + value
+        );
+    }
+
+    return std::stoi(value);
+}
+
+std::string parse_flip(const std::string& value)
+{
+    if (value != "none" &&
+        value != "horizontal" &&
+        value != "vertical" &&
+        value != "both") {
+        throw std::runtime_error(
+            "Invalid camera flip: " + value
+        );
+    }
+
+    return value;
+}
+
 Config parse_args(int argc, char** argv)
 {
     Config config;
@@ -45,6 +76,10 @@ Config parse_args(int argc, char** argv)
         {"task", required_argument, nullptr, 't'},
         {"overhead-camera-id", required_argument, nullptr, 'o'},
         {"wrist-camera-id", required_argument, nullptr, 'w'},
+        {"overhead-rotation", required_argument, nullptr, 'O'},
+        {"overhead-flip", required_argument, nullptr, 'F'},
+        {"wrist-rotation", required_argument, nullptr, 'W'},
+        {"wrist-flip", required_argument, nullptr, 'V'},
         {"policy-server-ip", required_argument, nullptr, 'i'},
         {"policy-server-port", required_argument, nullptr, 'p'},
         {"calibration-config", required_argument, nullptr, 'c'},
@@ -114,6 +149,22 @@ Config parse_args(int argc, char** argv)
                 config.execute = true;
                 break;
 
+            case 'O':
+                config.overhead_orientation.rotation = parse_rotation(optarg);
+                break;
+
+            case 'F':
+                config.overhead_orientation.flip = parse_flip(optarg);
+                break;
+
+            case 'W':
+                config.wrist_orientation.rotation = parse_rotation(optarg);
+                break;
+
+            case 'V':
+                config.wrist_orientation.flip = parse_flip(optarg);
+                break;
+
             case 'h':
                 std::cout
                     << "--task TEXT\n"
@@ -127,7 +178,11 @@ Config parse_args(int argc, char** argv)
                     << "--execution-horizon N\n"
                     << "--joint-units degrees|normalized\n"
                     << "--max-chunks N\n"
-                    << "--execute\n";
+                    << "--execute\n"
+                    << "--overhead-rotation 0|90|180|270\n"
+                    << "--overhead-flip none|horizontal|vertical|both\n"
+                    << "--wrist-rotation 0|90|180|270\n"
+                    << "--wrist-flip none|horizontal|vertical|both\n";
 
                 std::exit(0);
 
@@ -250,7 +305,9 @@ int main(int argc, char** argv)
                     positions,
                     config.task,
                     overhead_image,
-                    wrist_image
+                    wrist_image,
+                    config.overhead_orientation,
+                    config.wrist_orientation
                 );
 
                 auto latency = std::chrono::duration_cast<

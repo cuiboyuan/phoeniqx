@@ -24,6 +24,43 @@ logging.basicConfig(
 
 logger = logging.getLogger("policy_server")
 
+def apply_orientation(
+    image: np.ndarray,
+    rotation: int = 0,
+    flip: str = "none",
+) -> np.ndarray:
+
+    rotation_codes = {
+        90: cv2.ROTATE_90_CLOCKWISE,
+        180: cv2.ROTATE_180,
+        270: cv2.ROTATE_90_COUNTERCLOCKWISE,
+    }
+
+    flip_codes = {
+        "horizontal": 1,
+        "vertical": 0,
+        "both": -1,
+    }
+
+    if type(rotation) is not int or rotation not in (
+        0, 90, 180, 270
+    ):
+        raise ValueError("Invalid rotation")
+
+    if not isinstance(flip, str) or flip not in (
+        "none", "horizontal", "vertical", "both"
+    ):
+        raise ValueError("Invalid flip")
+
+    # Rotate first.
+    if rotation != 0:
+        image = cv2.rotate(image, rotation_codes[rotation])
+
+    # Flip second.
+    if flip != "none":
+        image = cv2.flip(image, flip_codes[flip])
+
+    return image
 
 class PolicyServer:
 
@@ -108,7 +145,13 @@ class PolicyServer:
             )
 
     @staticmethod
-    def decode_image(data, width, height):
+    def decode_image(
+        data,
+        width,
+        height,
+        rotation=0,
+        flip="none",
+    ):
         # Validate image dimensions.
         if (
             type(width) is not int
@@ -140,6 +183,9 @@ class PolicyServer:
             cv2.COLOR_YUV2RGB_YUY2
         )
 
+        # Apply camera orientation.
+        rgb = apply_orientation(rgb, rotation, flip)
+
         # HWC uint8 -> CHW float32 in [0, 1].
         image = (
             torch.from_numpy(rgb)
@@ -159,20 +205,24 @@ class PolicyServer:
         joint_positions,
         task,
         overhead_size,
-        wrist_size
+        wrist_size,
+        overhead_orientation=(0, "none"),
+        wrist_orientation=(0, "none"),
     ):
         # Construct the LeRobot observation.
         observation = {
             "observation.images.camera1":
                 self.decode_image(
                     overhead,
-                    *overhead_size
+                    *overhead_size,
+                    *overhead_orientation
                 ),
 
             "observation.images.camera2":
                 self.decode_image(
                     wrist,
-                    *wrist_size
+                    *wrist_size,
+                    *wrist_orientation
                 ),
 
             "observation.state":
@@ -298,6 +348,16 @@ def create_app(server):
                 meta["wrist"]["height"]
             )
 
+            overhead_orientation = (
+                meta["overhead"].get("rotation", 0),
+                meta["overhead"].get("flip", "none")
+            )
+
+            wrist_orientation = (
+                meta["wrist"].get("rotation", 0),
+                meta["wrist"].get("flip", "none")
+            )
+
             max_frame_size = 1920 * 1080 * 2
 
             overhead_data = overhead.file.read(
@@ -344,6 +404,16 @@ def create_app(server):
             len(wrist_data)
         )
 
+        logger.info(
+            "Overhead orientation: rotation=%d, flip=%s",
+            *overhead_orientation
+        )
+        
+        logger.info(
+            "Wrist orientation: rotation=%d, flip=%s",
+            *wrist_orientation
+        )
+
         # Run synchronous inference.
         try:
             actions = server.infer(
@@ -352,7 +422,9 @@ def create_app(server):
                 joint_positions,
                 task,
                 overhead_size,
-                wrist_size
+                wrist_size,
+                overhead_orientation,
+                wrist_orientation
             )
 
         except ValueError as exc:
