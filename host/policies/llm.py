@@ -74,7 +74,16 @@ Each action is a six-dimensional vector:
 All actions are absolute calibrated joint targets,
 not relative movements or raw encoder positions.
 
-Generate between one and three consecutive actions.
+Generate between 1 and the given max_actions consecutive actions.
+
+Choose the action chunk length according to the
+current manipulation phase.
+
+Use longer chunks for predictable movements through
+unobstructed space.
+
+Use shorter chunks when approaching objects,
+aligning the gripper, grasping, or placing objects.
 
 The robot executes these actions sequentially.
 You will receive a fresh observation after execution.
@@ -103,15 +112,12 @@ CONSTRAINTS
 - Do not assume camera pixels correspond directly to
   robot coordinates.
 - Do not invent observations or robot geometry.
-
-Return only the requested structured action chunk.
-"""
-
-_UNUSED_PROMPT = '''
 - When uncertain about safe movement, return the
   current joint positions as a stationary action.
 - If the task is complete, return a stationary action.
-'''
+
+Return only the requested structured action chunk.
+"""
 
 
 class ActionChunk(BaseModel):
@@ -120,7 +126,7 @@ class ActionChunk(BaseModel):
 
 class PolicyLLM(Policy):
 
-    MAX_ACTIONS = 3
+    MAX_ACTIONS = 15
     # MAX_ARM_DISPLACEMENT = 5.0
     # MAX_GRIPPER_DISPLACEMENT = 10.0
 
