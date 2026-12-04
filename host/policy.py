@@ -18,6 +18,7 @@ class Policy(ABC):
         wrist_size,
         overhead_orientation=(0, "none"),
         wrist_orientation=(0, "none"),
+        calibration=None,
     ):
-        """Return a sequence of actions for an observation."""
+        """Return actions; calibration is the client's motor calibration object, if provided."""
         raise NotImplementedError

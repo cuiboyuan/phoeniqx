@@ -303,6 +303,7 @@ int main(int argc, char** argv)
                 auto actions = policy.infer(
                     observation_id,
                     positions,
+                    robot.calibration_config(),
                     config.task,
                     overhead_image,
                     wrist_image,

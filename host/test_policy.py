@@ -46,6 +46,7 @@ class RecordingPolicy(Policy):
         wrist_size,
         overhead_orientation=(0, "none"),
         wrist_orientation=(0, "none"),
+        calibration=None,
     ):
         self.observation = (
             overhead,
@@ -56,6 +57,7 @@ class RecordingPolicy(Policy):
             wrist_size,
             overhead_orientation,
             wrist_orientation,
+            calibration,
         )
         return [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]]
 
@@ -178,7 +180,10 @@ def test_local_policy_initialization(monkeypatch, create_app, caplog, cuda_avail
     assert (policy.preprocessor, policy.postprocessor) == ("pre", "post")
     assert not model.config.rtc_config.enabled
     with pytest.raises(ValueError, match="Invalid image size"):
-        policy.infer(b"", b"", [0] * 6, "task", (2, 1), (2, 1))
+        policy.infer(
+            b"", b"", [0] * 6, "task", (2, 1), (2, 1),
+            calibration={"shoulder_pan": {"range_min": 123}},
+        )
 
 
 def test_server_uses_policy_interface(create_app):
@@ -189,6 +194,32 @@ def test_server_uses_policy_interface(create_app):
         "task": "pick up the object",
         "image_format": "yuyv",
         "joint_positions": [0, 1, 2, 3, 4, 5],
+        "calibration": {
+            "shoulder_pan": {
+                "id": 1, "drive_mode": 0, "homing_offset": -5,
+                "range_min": 123, "range_max": 3987,
+            },
+            "shoulder_lift": {
+                "id": 2, "drive_mode": 0, "homing_offset": 0,
+                "range_min": 120, "range_max": 3980,
+            },
+            "elbow_flex": {
+                "id": 3, "drive_mode": 0, "homing_offset": 2,
+                "range_min": 130, "range_max": 3970,
+            },
+            "wrist_flex": {
+                "id": 4, "drive_mode": 0, "homing_offset": 3,
+                "range_min": 140, "range_max": 3960,
+            },
+            "wrist_roll": {
+                "id": 5, "drive_mode": 0, "homing_offset": 4,
+                "range_min": 150, "range_max": 3950,
+            },
+            "gripper": {
+                "id": 6, "drive_mode": 0, "homing_offset": 11,
+                "range_min": 200, "range_max": 3500,
+            },
+        },
         "overhead": {"width": 2, "height": 1, "rotation": 90},
         "wrist": {"width": 2, "height": 1, "flip": "horizontal"},
     }
@@ -207,10 +238,59 @@ def test_server_uses_policy_interface(create_app):
     assert result["observation_id"] == 7
     assert result["actions"] == [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]]
     assert result["inference_latency_ms"] >= 0
-    overhead, wrist, joints, task, *image_info = policy.observation
+    overhead, wrist, joints, task, *image_info, calibration = policy.observation
     assert (overhead, wrist, task) == (b"abcd", b"efgh", metadata["task"])
     np.testing.assert_array_equal(joints, np.arange(6, dtype=np.float32))
     assert image_info == [(2, 1), (2, 1), (90, "none"), (0, "horizontal")]
+    assert calibration == metadata["calibration"]
     assert client.get("/health").json() == {
         "status": "ready", "policy_name": "recording-policy"
     }
+
+
+@pytest.mark.parametrize("calibration", [None, [], "invalid", 42])
+def test_server_rejects_non_object_calibration(create_app, calibration):
+    policy = RecordingPolicy()
+    client = TestClient(create_app(server=policy))
+    metadata = {
+        "observation_id": 1,
+        "task": "test",
+        "image_format": "yuyv",
+        "joint_positions": [0] * 6,
+        "calibration": calibration,
+        "overhead": {"width": 2, "height": 1},
+        "wrist": {"width": 2, "height": 1},
+    }
+    response = client.post(
+        "/infer",
+        data={"metadata": json.dumps(metadata)},
+        files={
+            "overhead": ("overhead.yuyv", b"abcd"),
+            "wrist": ("wrist.yuyv", b"efgh"),
+        },
+    )
+    assert response.status_code == 400
+    assert policy.observation is None
+
+
+def test_server_accepts_request_without_calibration(create_app):
+    policy = RecordingPolicy()
+    client = TestClient(create_app(server=policy))
+    metadata = {
+        "observation_id": 1,
+        "task": "test",
+        "image_format": "yuyv",
+        "joint_positions": [0] * 6,
+        "overhead": {"width": 2, "height": 1},
+        "wrist": {"width": 2, "height": 1},
+    }
+    response = client.post(
+        "/infer",
+        data={"metadata": json.dumps(metadata)},
+        files={
+            "overhead": ("overhead.yuyv", b"abcd"),
+            "wrist": ("wrist.yuyv", b"efgh"),
+        },
+    )
+    assert response.status_code == 200
+    assert policy.observation[-1] is None

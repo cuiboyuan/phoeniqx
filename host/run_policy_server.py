@@ -51,12 +51,16 @@ def create_app(server: Policy):
 
             observation_id = meta["observation_id"]
             task = meta["task"]
+            calibration = meta.get("calibration")
 
             if type(observation_id) is not int or observation_id < 0:
                 raise ValueError("Invalid observation ID")
 
             if not isinstance(task, str) or not task.strip():
                 raise ValueError("Invalid task instruction")
+
+            if "calibration" in meta and not isinstance(calibration, dict):
+                raise ValueError("Invalid calibration: expected an object")
 
             if meta["image_format"] != "yuyv":
                 raise ValueError("Unsupported image format")
@@ -162,7 +166,8 @@ def create_app(server: Policy):
                 overhead_size,
                 wrist_size,
                 overhead_orientation,
-                wrist_orientation
+                wrist_orientation,
+                calibration=calibration
             )
 
         except ValueError as exc:

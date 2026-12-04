@@ -18,5 +18,6 @@ class PolicyLLM(Policy):
         wrist_size,
         overhead_orientation=(0, "none"),
         wrist_orientation=(0, "none"),
+        calibration=None,
     ):
         raise NotImplementedError("LLM policy inference is not implemented")

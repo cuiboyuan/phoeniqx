@@ -44,6 +44,7 @@ public:
     ActionChunk infer(
         uint64_t observation_id,
         const JointPositions& positions,
+        const json& calibration,
         const std::string& task,
         const CameraFrame& overhead,
         const CameraFrame& wrist,
@@ -53,6 +54,7 @@ public:
         json metadata = {
             {"observation_id", observation_id},
             {"joint_positions", positions},
+            {"calibration", calibration},
             {"task", task},
             {"image_format", "yuyv"},
 

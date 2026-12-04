@@ -203,6 +203,7 @@ class PolicyLeRobot(Policy):
         wrist_size,
         overhead_orientation=(0, "none"),
         wrist_orientation=(0, "none"),
+        calibration=None,
     ):
         # Construct the LeRobot observation.
         observation = {

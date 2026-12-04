@@ -44,6 +44,11 @@ public:
     Robot(const Robot&) = delete;
     Robot& operator=(const Robot&) = delete;
 
+    const nlohmann::json& calibration_config() const
+    {
+        return calibration_config_;
+    }
+
     EncoderPositions read_raw_positions()
     {
         EncoderPositions positions{};
@@ -170,6 +175,7 @@ private:
     JointUnits units_;
 
     std::array<Calibration, NUM_JOINTS> calibration_{};
+    nlohmann::json calibration_config_;
 
     void load_calibration(const std::string& path)
     {
@@ -181,11 +187,10 @@ private:
             );
         }
 
-        nlohmann::json config;
-        file >> config;
+        file >> calibration_config_;
 
         for (std::size_t i = 0; i < NUM_JOINTS; ++i) {
-            const auto& joint = config.at(JOINT_NAMES[i]);
+            const auto& joint = calibration_config_.at(JOINT_NAMES[i]);
 
             auto& c = calibration_[i];
 
