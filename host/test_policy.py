@@ -1,0 +1,216 @@
+import importlib.util
+import json
+import logging
+import runpy
+import sys
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from unittest.mock import Mock
+
+import numpy as np
+import pytest
+import uvicorn
+from fastapi.testclient import TestClient
+
+from host.policy_llm import PolicyLLM
+from host.policy import Policy
+
+
+@pytest.fixture
+def create_app(monkeypatch):
+    local_policy = ModuleType("host.policy_lerobot")
+    local_policy.PolicyLeRobot = object
+    monkeypatch.setitem(sys.modules, "host.policy_lerobot", local_policy)
+    spec = importlib.util.spec_from_file_location(
+        "host._test_policy_server", Path(__file__).with_name("run_policy_server.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.create_app
+
+
+class RecordingPolicy(Policy):
+    def __init__(self):
+        self.observation = None
+
+    def get_policy_name(self) -> str:
+        return "recording-policy"
+
+    def infer(
+        self,
+        overhead,
+        wrist,
+        joint_positions,
+        task,
+        overhead_size,
+        wrist_size,
+        overhead_orientation=(0, "none"),
+        wrist_orientation=(0, "none"),
+    ):
+        self.observation = (
+            overhead,
+            wrist,
+            joint_positions,
+            task,
+            overhead_size,
+            wrist_size,
+            overhead_orientation,
+            wrist_orientation,
+        )
+        return [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]]
+
+
+def test_policy_requires_abstract_methods():
+    with pytest.raises(TypeError):
+        Policy()
+
+    class InferenceOnlyPolicy(Policy):
+        def infer(self, *args, **kwargs):
+            return []
+
+    with pytest.raises(TypeError, match="get_policy_name"):
+        InferenceOnlyPolicy()
+
+    with pytest.raises(NotImplementedError):
+        PolicyLLM().infer(b"", b"", [], "", (0, 0), (0, 0))
+
+    with pytest.raises(NotImplementedError):
+        PolicyLLM().get_policy_name()
+
+
+@pytest.mark.parametrize("as_module", [True, False])
+def test_server_entrypoint(monkeypatch, as_module, capsys):
+    local_policy = ModuleType("policy_lerobot")
+    local_policy.PolicyLeRobot = Mock()
+    llm_policy = ModuleType("policy_llm")
+    llm_policy.PolicyLLM = Mock()
+    monkeypatch.setitem(sys.modules, "host.policy_lerobot", local_policy)
+    monkeypatch.setitem(sys.modules, "policy_lerobot", local_policy)
+    monkeypatch.setitem(sys.modules, "host.policy_llm", llm_policy)
+    monkeypatch.setitem(sys.modules, "policy_llm", llm_policy)
+    monkeypatch.syspath_prepend(str(Path(__file__).parent))
+    monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: None)
+
+    def run_server(args):
+        monkeypatch.setattr(sys, "argv", ["run_policy_server", *args])
+        if as_module:
+            runpy.run_module("host.run_policy_server", run_name="__main__")
+        else:
+            runpy.run_path(str(Path(__file__).with_name("run_policy_server.py")), run_name="__main__")
+
+    run_server(["--model", "checkpoint"])
+    run_server(["--policy-type", "lerobot", "--model", "checkpoint"])
+    assert local_policy.PolicyLeRobot.call_count == 2
+    local_policy.PolicyLeRobot.assert_called_with("checkpoint")
+    llm_policy.PolicyLLM.assert_not_called()
+
+    run_server(["--policy-type", "llm"])
+    llm_policy.PolicyLLM.assert_called_once_with()
+    assert local_policy.PolicyLeRobot.call_count == 2
+
+    for args, message in (
+        ([], "--model is required for the lerobot policy"),
+        (["--policy-type", "llm", "--model", "checkpoint"], "--model is only supported"),
+        (["--policy-type", "other"], "invalid choice"),
+        (["--model", "checkpoint", "--device", "cpu"], "unrecognized arguments"),
+    ):
+        with pytest.raises(SystemExit) as exc:
+            run_server(args)
+        assert exc.value.code == 2
+        assert message in capsys.readouterr().err
+    assert local_policy.PolicyLeRobot.call_count == 2
+    llm_policy.PolicyLLM.assert_called_once_with()
+
+
+@pytest.mark.parametrize("cuda_available,device", [(True, "cuda"), (False, "cpu")])
+def test_local_policy_initialization(monkeypatch, create_app, caplog, cuda_available, device):
+    torch = ModuleType("torch")
+    torch.cuda = SimpleNamespace(is_available=lambda: cuda_available)
+    torch.inference_mode = lambda: lambda function: function
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "cv2", ModuleType("cv2"))
+
+    model = SimpleNamespace(
+        config=SimpleNamespace(
+            input_features={
+                "observation.images.camera1": SimpleNamespace(),
+                "observation.images.camera2": SimpleNamespace(),
+                "observation.state": SimpleNamespace(shape=(6,)),
+            },
+            output_features={"action": SimpleNamespace(shape=(6,))},
+            rtc_config=SimpleNamespace(enabled=True),
+            n_obs_steps=1,
+            chunk_size=4,
+        ),
+        to=Mock(),
+        eval=lambda: None,
+    )
+    factory = ModuleType("lerobot.policies.factory")
+    factory.make_pre_post_processors = Mock(return_value=("pre", "post"))
+    modeling = ModuleType("lerobot.policies.smolvla.modeling_smolvla")
+    modeling.SmolVLAPolicy = SimpleNamespace(from_pretrained=lambda path: model)
+    for name in ("lerobot", "lerobot.policies", "lerobot.policies.smolvla"):
+        monkeypatch.setitem(sys.modules, name, ModuleType(name))
+    monkeypatch.setitem(sys.modules, factory.__name__, factory)
+    monkeypatch.setitem(sys.modules, modeling.__name__, modeling)
+
+    spec = importlib.util.spec_from_file_location(
+        "host._test_policy_lerobot", Path(__file__).with_name("policy_lerobot.py")
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with caplog.at_level(logging.INFO, logger="policy_server"):
+        policy = module.PolicyLeRobot("checkpoint")
+
+    assert isinstance(policy, Policy)
+    assert (policy.model_path, policy.device) == ("checkpoint", device)
+    assert f"Using device: {device}" in caplog.messages
+    model.to.assert_called_once_with(device)
+    factory.make_pre_post_processors.assert_called_once_with(
+        model.config,
+        pretrained_path="checkpoint",
+        preprocessor_overrides={"device_processor": {"device": device}},
+    )
+    assert policy.get_policy_name() == "checkpoint"
+    assert TestClient(create_app(policy)).get("/health").json() == {
+        "status": "ready", "policy_name": "checkpoint"
+    }
+    assert (policy.preprocessor, policy.postprocessor) == ("pre", "post")
+    assert not model.config.rtc_config.enabled
+    with pytest.raises(ValueError, match="Invalid image size"):
+        policy.infer(b"", b"", [0] * 6, "task", (2, 1), (2, 1))
+
+
+def test_server_uses_policy_interface(create_app):
+    policy = RecordingPolicy()
+    client = TestClient(create_app(server=policy))
+    metadata = {
+        "observation_id": 7,
+        "task": "pick up the object",
+        "image_format": "yuyv",
+        "joint_positions": [0, 1, 2, 3, 4, 5],
+        "overhead": {"width": 2, "height": 1, "rotation": 90},
+        "wrist": {"width": 2, "height": 1, "flip": "horizontal"},
+    }
+
+    response = client.post(
+        "/infer",
+        data={"metadata": json.dumps(metadata)},
+        files={
+            "overhead": ("overhead.yuyv", b"abcd"),
+            "wrist": ("wrist.yuyv", b"efgh"),
+        },
+    )
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["observation_id"] == 7
+    assert result["actions"] == [[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]]
+    assert result["inference_latency_ms"] >= 0
+    overhead, wrist, joints, task, *image_info = policy.observation
+    assert (overhead, wrist, task) == (b"abcd", b"efgh", metadata["task"])
+    np.testing.assert_array_equal(joints, np.arange(6, dtype=np.float32))
+    assert image_info == [(2, 1), (2, 1), (90, "none"), (0, "horizontal")]
+    assert client.get("/health").json() == {
+        "status": "ready", "policy_name": "recording-policy"
+    }
