@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 struct CameraFrame {
@@ -13,9 +14,17 @@ struct CameraFrame {
 class Camera {
 public:
     explicit Camera(int id);
+    ~Camera();
 
-    CameraFrame capture() const;
+    Camera(const Camera&) = delete;
+    Camera& operator=(const Camera&) = delete;
+
+    void request_capture();
+    CameraFrame wait_for_frame();
 
 private:
+    struct CaptureState;
+
     int id_;
+    std::unique_ptr<CaptureState> state_;
 };

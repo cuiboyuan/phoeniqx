@@ -2,7 +2,6 @@
 #include <string>
 #include <chrono>
 #include <thread>
-#include <future>
 #include <csignal>
 #include <getopt.h>
 
@@ -281,22 +280,16 @@ int main(int argc, char** argv)
 
                 ++observation_id;
 
-                // 1. Collect camera observations concurrently.
-                auto overhead_future = std::async(
-                    std::launch::async,
-                    [&] { return overhead.capture(); }
-                );
-
-                auto wrist_future = std::async(
-                    std::launch::async,
-                    [&] { return wrist.capture(); }
-                );
+                // 1. Request camera observations concurrently.
+                overhead.request_capture();
+                wrist.request_capture();
 
                 // 2. Collect calibrated robot positions.
                 auto positions = robot.read_calibrated_positions();
 
-                auto overhead_image = overhead_future.get();
-                auto wrist_image = wrist_future.get();
+                // 3. Retrieve camera observations.
+                auto overhead_image = overhead.wait_for_frame();
+                auto wrist_image = wrist.wait_for_frame();
 
                 if (!running || Clock::now() >= loop_deadline) {
                     break;
