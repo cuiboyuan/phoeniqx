@@ -219,7 +219,8 @@ def main():
 
     parser.add_argument(
         "--model",
-        help="LeRobot model ID or local checkpoint path (required for lerobot)"
+        required=True,
+        help="LeRobot checkpoint path or OpenAI model ID"
     )
 
     parser.add_argument(
@@ -238,13 +239,9 @@ def main():
     args = parser.parse_args()
 
     if args.policy_type == "lerobot":
-        if not args.model:
-            parser.error("--model is required for the lerobot policy")
         policy = PolicyLeRobot(args.model)
     else:
-        if args.model is not None:
-            parser.error("--model is only supported for the lerobot policy")
-        policy = PolicyLLM()
+        policy = PolicyLLM(args.model)
 
     app = create_app(policy)
 
