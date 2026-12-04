@@ -26,7 +26,7 @@ struct Config {
 
     int fps = 30;
     int execution_horizon = 10;
-    int max_chunks = 1;
+    int duration = 1;
 
     std::string joint_units = "degrees";
     bool joint_units_explicit = false;
@@ -87,7 +87,7 @@ Config parse_args(int argc, char** argv)
         {"fps", required_argument, nullptr, 'f'},
         {"execution-horizon", required_argument, nullptr, 'n'},
         {"joint-units", required_argument, nullptr, 'u'},
-        {"max-chunks", required_argument, nullptr, 'm'},
+        {"duration", required_argument, nullptr, 'd'},
         {"execute", no_argument, nullptr, 'e'},
         {"help", no_argument, nullptr, 'h'},
         {nullptr, 0, nullptr, 0}
@@ -141,9 +141,14 @@ Config parse_args(int argc, char** argv)
                 config.joint_units_explicit = true;
                 break;
 
-            case 'm':
-                config.max_chunks = std::stoi(optarg);
+            case 'd': {
+                std::size_t parsed = 0;
+                config.duration = std::stoi(optarg, &parsed);
+                if (optarg[parsed] != '\0') {
+                    throw std::runtime_error("Invalid duration");
+                }
                 break;
+            }
 
             case 'e':
                 config.execute = true;
@@ -177,7 +182,7 @@ Config parse_args(int argc, char** argv)
                     << "--fps N\n"
                     << "--execution-horizon N\n"
                     << "--joint-units degrees|normalized\n"
-                    << "--max-chunks N\n"
+                    << "--duration SECONDS (default: 1)\n"
                     << "--execute\n"
                     << "--overhead-rotation 0|90|180|270\n"
                     << "--overhead-flip none|horizontal|vertical|both\n"
@@ -203,7 +208,7 @@ Config parse_args(int argc, char** argv)
         config.fps <= 0 ||
         config.fps > 100 ||
         config.execution_horizon <= 0 ||
-        config.max_chunks <= 0) {
+        config.duration <= 0) {
 
         throw std::runtime_error(
             "Missing or invalid arguments. Use --help."
@@ -268,11 +273,11 @@ int main(int argc, char** argv)
         EncoderPositions start_encoder_positions = robot.read_raw_positions();
 
         uint64_t observation_id = 0;
+        const auto loop_deadline = Clock::now() +
+            std::chrono::seconds(config.duration);
         std::cout << "Entering main loop." << std::endl;
         try {
-            while (running &&
-                observation_id <
-                    static_cast<uint64_t>(config.max_chunks)) {
+            while (running && Clock::now() < loop_deadline) {
 
                 ++observation_id;
 
@@ -293,7 +298,7 @@ int main(int argc, char** argv)
                 auto overhead_image = overhead_future.get();
                 auto wrist_image = wrist_future.get();
 
-                if (!running) {
+                if (!running || Clock::now() >= loop_deadline) {
                     break;
                 }
 
@@ -329,7 +334,7 @@ int main(int argc, char** argv)
                         << json(actions).dump(2)
                         << std::endl;
 
-                    break;
+                    continue;
                 }
 
                 // 4. Execute a subset of the action chunk.
@@ -341,7 +346,7 @@ int main(int argc, char** argv)
                 );
 
                 for (std::size_t i = 0;
-                    i < count && running;
+                    i < count && running && Clock::now() < loop_deadline;
                     ++i) {
 
                     auto deadline = Clock::now() + period;
@@ -354,7 +359,9 @@ int main(int argc, char** argv)
                         );
                     }
 
-                    std::this_thread::sleep_until(deadline);
+                    std::this_thread::sleep_until(
+                        std::min(deadline, loop_deadline)
+                    );
                 }
 
                 // 5. Repeat with a fresh observation.
