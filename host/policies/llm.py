@@ -8,12 +8,12 @@ import numpy as np
 from openai import OpenAI
 from pydantic import BaseModel
 
-if __package__:
-    from .policy import Policy
-    from .camera_utils import apply_orientation
-else:
-    from policy import Policy
+from .base import Policy
+
+if __package__ == "policies":
     from camera_utils import apply_orientation
+else:
+    from ..camera_utils import apply_orientation
 
 
 logger = logging.getLogger("policy_server")

@@ -8,12 +8,12 @@ import torch
 from lerobot.policies.factory import make_pre_post_processors
 from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
 
-if __package__:
-    from .policy import Policy
-    from .camera_utils import apply_orientation
-else:
-    from policy import Policy
+from .base import Policy
+
+if __package__ == "policies":
     from camera_utils import apply_orientation
+else:
+    from ..camera_utils import apply_orientation
 
 logger = logging.getLogger("policy_server")
 

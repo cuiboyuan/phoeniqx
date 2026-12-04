@@ -1,3 +1,5 @@
+"""Shared policy interface."""
+
 from abc import ABC, abstractmethod
 
 

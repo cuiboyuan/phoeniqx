@@ -11,13 +11,9 @@ import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 if __package__:
-    from .policy_lerobot import PolicyLeRobot
-    from .policy_llm import PolicyLLM
-    from .policy import Policy
+    from .policies import Policy, PolicyLeRobot, PolicyLLM
 else:
-    from policy_lerobot import PolicyLeRobot
-    from policy_llm import PolicyLLM
-    from policy import Policy
+    from policies import Policy, PolicyLeRobot, PolicyLLM
 
 
 logging.basicConfig(

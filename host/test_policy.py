@@ -1,7 +1,9 @@
+import importlib
 import importlib.util
 import json
 import logging
 import runpy
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -12,15 +14,14 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
-from host.policy_llm import PolicyLLM
-from host.policy import Policy
+from host.policies.base import Policy
 
 
 @pytest.fixture
 def create_app(monkeypatch):
-    local_policy = ModuleType("host.policy_lerobot")
+    local_policy = ModuleType("host.policies.lerobot")
     local_policy.PolicyLeRobot = object
-    monkeypatch.setitem(sys.modules, "host.policy_lerobot", local_policy)
+    monkeypatch.setitem(sys.modules, "host.policies.lerobot", local_policy)
     spec = importlib.util.spec_from_file_location(
         "host._test_policy_server", Path(__file__).with_name("run_policy_server.py")
     )
@@ -73,24 +74,63 @@ def test_policy_requires_abstract_methods():
     with pytest.raises(TypeError, match="get_policy_name"):
         InferenceOnlyPolicy()
 
-    with pytest.raises(NotImplementedError):
-        PolicyLLM().infer(b"", b"", [], "", (0, 0), (0, 0))
 
-    with pytest.raises(NotImplementedError):
-        PolicyLLM().get_policy_name()
+def test_base_import_does_not_load_policy_implementations():
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from host.policies import Policy; "
+            "assert 'host.policies.lerobot' not in sys.modules; "
+            "assert 'host.policies.llm' not in sys.modules",
+        ],
+        check=True,
+    )
+
+
+@pytest.mark.parametrize("package_name", ["host.policies", "policies"])
+def test_policy_package_exports(monkeypatch, package_name):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent))
+    package = importlib.import_module(package_name)
+    local_policy = ModuleType(f"{package_name}.lerobot")
+    local_policy.PolicyLeRobot = type("PolicyLeRobot", (), {})
+    llm_policy = ModuleType(f"{package_name}.llm")
+    llm_policy.PolicyLLM = type("PolicyLLM", (), {})
+    monkeypatch.setitem(sys.modules, local_policy.__name__, local_policy)
+    monkeypatch.setitem(sys.modules, llm_policy.__name__, llm_policy)
+
+    namespace = {}
+    exec(f"from {package_name} import *", namespace)
+    assert namespace["Policy"] is importlib.import_module(f"{package_name}.base").Policy
+    assert namespace["PolicyLeRobot"] is local_policy.PolicyLeRobot
+    assert namespace["PolicyLLM"] is llm_policy.PolicyLLM
+    with pytest.raises(AttributeError):
+        package.not_a_policy
+
+
+@pytest.mark.parametrize("package", ["host.policies", "policies"])
+def test_llm_policy_import(monkeypatch, package):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent))
+    module = importlib.import_module(f"{package}.llm")
+    base = importlib.import_module(f"{package}.base")
+    monkeypatch.setattr(module, "OpenAI", Mock())
+
+    policy = module.PolicyLLM("model")
+    assert isinstance(policy, base.Policy)
+    assert policy.get_policy_name() == "model"
 
 
 @pytest.mark.parametrize("as_module", [True, False])
 def test_server_entrypoint(monkeypatch, as_module, capsys):
-    local_policy = ModuleType("policy_lerobot")
-    local_policy.PolicyLeRobot = Mock()
-    llm_policy = ModuleType("policy_llm")
-    llm_policy.PolicyLLM = Mock()
-    monkeypatch.setitem(sys.modules, "host.policy_lerobot", local_policy)
-    monkeypatch.setitem(sys.modules, "policy_lerobot", local_policy)
-    monkeypatch.setitem(sys.modules, "host.policy_llm", llm_policy)
-    monkeypatch.setitem(sys.modules, "policy_llm", llm_policy)
     monkeypatch.syspath_prepend(str(Path(__file__).parent))
+    package_name = "host.policies" if as_module else "policies"
+    importlib.import_module(package_name)
+    local_policy = ModuleType("policies.lerobot")
+    local_policy.PolicyLeRobot = Mock()
+    llm_policy = ModuleType("policies.llm")
+    llm_policy.PolicyLLM = Mock()
+    monkeypatch.setitem(sys.modules, f"{package_name}.lerobot", local_policy)
+    monkeypatch.setitem(sys.modules, f"{package_name}.llm", llm_policy)
     monkeypatch.setattr(uvicorn, "run", lambda *args, **kwargs: None)
 
     def run_server(args):
@@ -106,14 +146,14 @@ def test_server_entrypoint(monkeypatch, as_module, capsys):
     local_policy.PolicyLeRobot.assert_called_with("checkpoint")
     llm_policy.PolicyLLM.assert_not_called()
 
-    run_server(["--policy-type", "llm"])
-    llm_policy.PolicyLLM.assert_called_once_with()
+    run_server(["--policy-type", "llm", "--model", "llm-model"])
+    llm_policy.PolicyLLM.assert_called_once_with("llm-model")
     assert local_policy.PolicyLeRobot.call_count == 2
 
     for args, message in (
-        ([], "--model is required for the lerobot policy"),
-        (["--policy-type", "llm", "--model", "checkpoint"], "--model is only supported"),
-        (["--policy-type", "other"], "invalid choice"),
+        ([], "the following arguments are required: --model"),
+        (["--policy-type", "llm"], "the following arguments are required: --model"),
+        (["--policy-type", "other", "--model", "checkpoint"], "invalid choice"),
         (["--model", "checkpoint", "--device", "cpu"], "unrecognized arguments"),
     ):
         with pytest.raises(SystemExit) as exc:
@@ -121,11 +161,13 @@ def test_server_entrypoint(monkeypatch, as_module, capsys):
         assert exc.value.code == 2
         assert message in capsys.readouterr().err
     assert local_policy.PolicyLeRobot.call_count == 2
-    llm_policy.PolicyLLM.assert_called_once_with()
+    llm_policy.PolicyLLM.assert_called_once_with("llm-model")
 
 
 @pytest.mark.parametrize("cuda_available,device", [(True, "cuda"), (False, "cpu")])
-def test_local_policy_initialization(monkeypatch, create_app, caplog, cuda_available, device):
+@pytest.mark.parametrize("package", ["host.policies", "policies"])
+def test_local_policy_initialization(monkeypatch, create_app, caplog, cuda_available, device, package):
+    monkeypatch.syspath_prepend(str(Path(__file__).parent))
     torch = ModuleType("torch")
     torch.cuda = SimpleNamespace(is_available=lambda: cuda_available)
     torch.inference_mode = lambda: lambda function: function
@@ -157,14 +199,14 @@ def test_local_policy_initialization(monkeypatch, create_app, caplog, cuda_avail
     monkeypatch.setitem(sys.modules, modeling.__name__, modeling)
 
     spec = importlib.util.spec_from_file_location(
-        "host._test_policy_lerobot", Path(__file__).with_name("policy_lerobot.py")
+        f"{package}._test_lerobot", Path(__file__).parent.joinpath("policies", "lerobot.py")
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     with caplog.at_level(logging.INFO, logger="policy_server"):
         policy = module.PolicyLeRobot("checkpoint")
 
-    assert isinstance(policy, Policy)
+    assert isinstance(policy, importlib.import_module(f"{package}.base").Policy)
     assert (policy.model_path, policy.device) == ("checkpoint", device)
     assert f"Using device: {device}" in caplog.messages
     model.to.assert_called_once_with(device)
