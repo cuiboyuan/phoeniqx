@@ -20,6 +20,11 @@
 #include <string>
 #include <vector>
 
+struct CameraOrientation {
+    int rotation = 0;
+    std::string flip = "none";
+};
+
 struct Snapshot {
     std::mutex mutex;
     std::condition_variable ready;
@@ -224,7 +229,8 @@ bool send_all(int fd, const void* data, size_t size)
 bool upload(const sockaddr_in& addr,
             const char* host,
             int unit,
-            const Snapshot& s)
+            const Snapshot& s,
+            const CameraOrientation& orientation)
 {
     int fd = connect_server(addr);
 
@@ -239,6 +245,8 @@ bool upload(const sockaddr_in& addr,
     request << "POST /camera/" << unit
             << "?width=" << s.width
             << "&height=" << s.height
+            << "&rotation=" << orientation.rotation
+            << "&flip=" << orientation.flip
             << " HTTP/1.0\r\n"
             << "Host: " << host << ":8000\r\n"
             << "Content-Type: application/octet-stream\r\n"
@@ -302,11 +310,71 @@ bool upload(const sockaddr_in& addr,
     return true;
 }
 
+
 int main(int argc, char** argv)
 {
-    if (argc != 2) {
-        std::cerr << "Usage: camera_snapshot WINDOWS_LAN_IP\n";
+    if (argc < 2) {
+        std::cerr
+            << "Usage: camera_snapshot WINDOWS_LAN_IP\n"
+            << "  [--overhead-rotation 0|90|180|270]\n"
+            << "  [--overhead-flip none|horizontal|vertical|both]\n"
+            << "  [--wrist-rotation 0|90|180|270]\n"
+            << "  [--wrist-flip none|horizontal|vertical|both]\n";
+
         return 1;
+    }
+
+    CameraOrientation overhead_orientation;
+    CameraOrientation wrist_orientation;
+
+    // Parse optional orientation arguments.
+    for (int i = 2; i < argc; i += 2) {
+        if (i + 1 >= argc) {
+            std::cerr << "Missing value for " << argv[i] << '\n';
+            return 1;
+        }
+
+        std::string option = argv[i];
+        std::string value = argv[i + 1];
+
+        if (option == "--overhead-rotation" ||
+            option == "--wrist-rotation") {
+
+            if (value != "0" && value != "90" &&
+                value != "180" && value != "270") {
+                std::cerr << "Invalid rotation: " << value << '\n';
+                return 1;
+            }
+
+            auto& orientation =
+                option == "--overhead-rotation"
+                    ? overhead_orientation
+                    : wrist_orientation;
+
+            orientation.rotation = std::stoi(value);
+
+        } else if (option == "--overhead-flip" ||
+                   option == "--wrist-flip") {
+
+            if (value != "none" &&
+                value != "horizontal" &&
+                value != "vertical" &&
+                value != "both") {
+                std::cerr << "Invalid flip: " << value << '\n';
+                return 1;
+            }
+
+            auto& orientation =
+                option == "--overhead-flip"
+                    ? overhead_orientation
+                    : wrist_orientation;
+
+            orientation.flip = value;
+
+        } else {
+            std::cerr << "Unknown option: " << option << '\n';
+            return 1;
+        }
     }
 
     sockaddr_in addr{};
@@ -327,9 +395,9 @@ int main(int argc, char** argv)
     if (!capture(5, top) || !capture(8, wrist))
         return 1;
 
-    // Send both images to WSL.
-    if (!upload(addr, argv[1], 5, top) ||
-        !upload(addr, argv[1], 8, wrist))
+    // Send raw frames and orientation metadata to WSL.
+    if (!upload(addr, argv[1], 5, top, overhead_orientation) ||
+        !upload(addr, argv[1], 8, wrist, wrist_orientation))
         return 1;
 
     std::cout << "Both snapshots saved on WSL. Done.\n";

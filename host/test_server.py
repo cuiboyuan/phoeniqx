@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 import os
 import tempfile
@@ -16,14 +17,65 @@ CAMERAS = {
     8: "camera_8.jpg",
 }
 
+WRIST_ROTATION = 0  # Clockwise: 0, 90, 180, 270
+WRIST_FLIP = "none"
+
+ROTATIONS = {
+    90: cv2.ROTATE_90_CLOCKWISE,
+    180: cv2.ROTATE_180,
+    270: cv2.ROTATE_90_COUNTERCLOCKWISE,
+}
+
+FLIPS = {
+    "horizontal": 1,
+    "vertical": 0,
+}
+
+
+def apply_orientation(
+    image: np.ndarray,
+    rotation: int = 0,
+    flip: str = "none",
+) -> np.ndarray:
+
+    rotation_codes = {
+        90: cv2.ROTATE_90_CLOCKWISE,
+        180: cv2.ROTATE_180,
+        270: cv2.ROTATE_90_COUNTERCLOCKWISE,
+    }
+
+    flip_codes = {
+        "horizontal": 1,
+        "vertical": 0,
+        "both": -1,
+    }
+
+    # Rotate first.
+    if rotation != 0:
+        image = cv2.rotate(image, rotation_codes[rotation])
+
+    # Flip second.
+    if flip != "none":
+        image = cv2.flip(image, flip_codes[flip])
+
+    return image
+
 
 @router.post("/camera/{camera_id}")
 async def receive_frame(
     camera_id: int,
     width: int,
     height: int,
-    request: Request
+    request: Request,
+    rotation: int = 0,
+    flip: str = "none",
 ):
+    if rotation not in (0, 90, 180, 270):
+        raise HTTPException(400, "Invalid rotation")
+
+    if flip not in ("none", "horizontal", "vertical", "both"):
+        raise HTTPException(400, "Invalid flip")
+
     if camera_id not in CAMERAS:
         raise HTTPException(400, "Unknown camera unit")
 
@@ -53,6 +105,12 @@ async def receive_frame(
     # Convert YUYV to BGR.
     bgr = cv2.cvtColor(yuyv, cv2.COLOR_YUV2BGR_YUY2)
 
+    # Apply orientation specified by the QNX client.
+    bgr = apply_orientation(bgr, rotation, flip)
+
+    # Get the processed image dimensions.
+    output_height, output_width = bgr.shape[:2]
+
     # Encode image as JPEG.
     ok, jpg = cv2.imencode(".jpg", bgr)
 
@@ -76,12 +134,21 @@ async def receive_frame(
         finally:
             temp_path.unlink(missing_ok=True)
 
-    print(f"Saved {path} ({width}x{height})", flush=True)
+    print(
+        f"Saved {path} | "
+        f"{width}x{height} -> {output_width}x{output_height} | "
+        f"rotation={rotation}, flip={flip}",
+        flush=True,
+    )
 
     return {
         "camera_id": camera_id,
         "bytes_received": len(data),
         "saved": path.name,
+        "rotation": rotation,
+        "flip": flip,
+        "width": output_width,
+        "height": output_height,
     }
 
 
