@@ -315,7 +315,7 @@ int main(int argc, char** argv)
 {
     if (argc < 2) {
         std::cerr
-            << "Usage: camera_snapshot WINDOWS_LAN_IP\n"
+            << "Usage: test_camera_snapshot WINDOWS_LAN_IP\n"
             << "  [--overhead-rotation 0|90|180|270]\n"
             << "  [--overhead-flip none|horizontal|vertical|both]\n"
             << "  [--wrist-rotation 0|90|180|270]\n"
