@@ -37,8 +37,8 @@ Host qnxpi
 ```
 And set proper permission on WSL: `chmod 600 ~/.ssh/config`
 
-2. Check if USB serial driver is running correctly. If not, start it:
-start usb serial driver in QNX shell: sudo devc-serusb &
+2. Check if USB serial driver is running correctly.
+    - If not, start it in QNX shell: `sudo devc-serusb &`
 
 ## Third-Party Software
 
