@@ -19,6 +19,10 @@ struct Config {
 
     std::string policy_server_ip;
     int policy_server_port = 8000;
+    std::string backup_policy_server_ip;
+    int backup_policy_server_port = 8001;
+    bool backup_policy_server_port_explicit = false;
+    long inference_timeout = 60;
 
     std::string calibration_config;
     std::string robot_usb_port;
@@ -81,6 +85,9 @@ Config parse_args(int argc, char** argv)
         {"wrist-flip", required_argument, nullptr, 'V'},
         {"policy-server-ip", required_argument, nullptr, 'i'},
         {"policy-server-port", required_argument, nullptr, 'p'},
+        {"backup-policy-server-ip", required_argument, nullptr, 'b'},
+        {"backup-policy-server-port", required_argument, nullptr, 'P'},
+        {"inference-timeout", required_argument, nullptr, 'T'},
         {"calibration-config", required_argument, nullptr, 'c'},
         {"robot-usb-port", required_argument, nullptr, 'r'},
         {"fps", required_argument, nullptr, 'f'},
@@ -118,6 +125,29 @@ Config parse_args(int argc, char** argv)
             case 'p':
                 config.policy_server_port = std::stoi(optarg);
                 break;
+
+            case 'b':
+                config.backup_policy_server_ip = optarg;
+                break;
+
+            case 'P': {
+                std::size_t parsed = 0;
+                config.backup_policy_server_port = std::stoi(optarg, &parsed);
+                if (optarg[parsed] != '\0') {
+                    throw std::runtime_error("Invalid backup policy server port");
+                }
+                config.backup_policy_server_port_explicit = true;
+                break;
+            }
+
+            case 'T': {
+                std::size_t parsed = 0;
+                config.inference_timeout = std::stol(optarg, &parsed);
+                if (optarg[parsed] != '\0') {
+                    throw std::runtime_error("Invalid inference timeout");
+                }
+                break;
+            }
 
             case 'c':
                 config.calibration_config = optarg;
@@ -176,6 +206,9 @@ Config parse_args(int argc, char** argv)
                     << "--wrist-camera-id ID\n"
                     << "--policy-server-ip IP\n"
                     << "--policy-server-port PORT\n"
+                    << "--backup-policy-server-ip IP\n"
+                    << "--backup-policy-server-port PORT (default: 8000)\n"
+                    << "--inference-timeout SECONDS (default: 60)\n"
                     << "--calibration-config PATH\n"
                     << "--robot-usb-port PATH\n"
                     << "--fps N\n"
@@ -202,6 +235,11 @@ Config parse_args(int argc, char** argv)
         config.policy_server_ip.empty() ||
         config.policy_server_port < 1 ||
         config.policy_server_port > 65535 ||
+        config.backup_policy_server_port < 1 ||
+        config.backup_policy_server_port > 65535 ||
+        (config.backup_policy_server_port_explicit &&
+            config.backup_policy_server_ip.empty()) ||
+        config.inference_timeout <= 0 ||
         config.calibration_config.empty() ||
         config.robot_usb_port.empty() ||
         config.fps <= 0 ||
@@ -260,7 +298,10 @@ int main(int argc, char** argv)
 
         PolicyClient policy(
             config.policy_server_ip,
-            config.policy_server_port
+            config.policy_server_port,
+            config.inference_timeout,
+            config.backup_policy_server_ip,
+            config.backup_policy_server_port
         );
 
         using Clock = std::chrono::steady_clock;

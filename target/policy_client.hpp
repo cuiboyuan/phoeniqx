@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <stdexcept>
+#include <iostream>
 
 #include "camera.hpp"
 #include "robot.hpp"
@@ -21,12 +22,21 @@ struct CameraOrientation {
 
 class PolicyClient {
 public:
-    PolicyClient(const std::string& ip, int port)
+    PolicyClient(const std::string& ip, int port, long timeout_seconds = 60,
+                 const std::string& backup_ip = "", int backup_port = 8001)
         : url_(
             "http://" + ip + ":" +
             std::to_string(port) + "/infer"
-        )
+        ),
+          backup_url_(backup_ip.empty() ? "" :
+            "http://" + backup_ip + ":" +
+            std::to_string(backup_port) + "/infer"),
+          timeout_seconds_(timeout_seconds)
     {
+        if (timeout_seconds_ <= 0) {
+            throw std::invalid_argument("Inference timeout must be positive");
+        }
+
         curl_ = curl_easy_init();
 
         if (!curl_) {
@@ -51,6 +61,37 @@ public:
         const CameraFrame& wrist,
         const CameraOrientation& overhead_orientation = {},
         const CameraOrientation& wrist_orientation = {})
+    {
+        try {
+            return infer_from(
+                url_, observation_id, positions, calibration, task, overhead,
+                wrist, overhead_orientation, wrist_orientation
+            );
+        } catch (const std::exception& error) {
+            if (backup_url_.empty()) {
+                throw;
+            }
+            std::cerr << "Primary policy inference failed: " << error.what()
+                      << "; trying backup policy." << std::endl;
+        }
+
+        return infer_from(
+            backup_url_, observation_id, positions, calibration, task, overhead,
+            wrist, overhead_orientation, wrist_orientation
+        );
+    }
+
+private:
+    ActionChunk infer_from(
+        const std::string& url,
+        uint64_t observation_id,
+        const JointPositions& positions,
+        const json& calibration,
+        const std::string& task,
+        const CameraFrame& overhead,
+        const CameraFrame& wrist,
+        const CameraOrientation& overhead_orientation,
+        const CameraOrientation& wrist_orientation)
     {
         json metadata = {
             {"run_id", run_id_},
@@ -107,7 +148,7 @@ public:
         add_image(mime.get(), "overhead", overhead);
         add_image(mime.get(), "wrist", wrist);
 
-        curl_easy_setopt(curl_, CURLOPT_URL, url_.c_str());
+        curl_easy_setopt(curl_, CURLOPT_URL, url.c_str());
         curl_easy_setopt(curl_, CURLOPT_MIMEPOST, mime.get());
 
         curl_easy_setopt(
@@ -116,9 +157,10 @@ public:
 
         curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &response);
         curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT_MS, 3000L);
-        curl_easy_setopt(curl_, CURLOPT_TIMEOUT_MS, 60000L);
+        curl_easy_setopt(curl_, CURLOPT_TIMEOUT, timeout_seconds_);
         curl_easy_setopt(curl_, CURLOPT_NOSIGNAL, 1L);
 
+        // Send request synchronously
         CURLcode result = curl_easy_perform(curl_);
 
         long status = 0;
@@ -179,7 +221,6 @@ public:
         return actions;
     }
 
-private:
     static std::string make_run_id()
     {
         std::random_device random;
@@ -200,6 +241,8 @@ private:
     const std::string run_id_ = make_run_id();
     CURL* curl_;
     std::string url_;
+    std::string backup_url_;
+    long timeout_seconds_;
 
     static void add_image(
     curl_mime* mime,
