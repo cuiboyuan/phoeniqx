@@ -9,6 +9,16 @@
 #include "robot.hpp"
 #include "policy_client.hpp"
 
+using pqx::Camera;
+using pqx::CameraFrame;
+using pqx::CameraOrientation;
+using pqx::Robot;
+using pqx::PolicyClient;
+using pqx::JointPositions;
+using pqx::EncoderPositions;
+using pqx::ActionChunk;
+using pqx::json;
+
 struct Config {
     std::string task;
     int overhead_camera_id = -1;

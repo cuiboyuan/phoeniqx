@@ -10,6 +10,8 @@
 #include "SMS_STS.h"
 #include "nlohmann/json.hpp"
 
+namespace pqx {
+
 using JointPositions = std::array<double, 6>;
 using EncoderPositions = std::array<int, 6>;
 
@@ -291,3 +293,4 @@ private:
         return static_cast<int>(std::round(clamped));
     }
 };
+} // namespace pqx

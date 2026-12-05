@@ -30,7 +30,7 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(message)s"
 )
 
-logger = logging.getLogger("policy_server")
+logger = logging.getLogger("phoeniqx.server")
 
 RUNS_DIR = Path(__file__).resolve().parent.parent / "runs"
 
@@ -67,7 +67,7 @@ def save_frames(run_dir, prefix, overhead_image, wrist_image):
 
 
 def create_app(server: Policy):
-    app = FastAPI(title="Local VLA Policy Server")
+    app = FastAPI(title="PhoeniQX Policy Server")
     legacy_run_id = uuid.uuid4().hex
     run_lock = threading.Lock()
     run_dirs = {}
@@ -312,7 +312,7 @@ def create_app(server: Policy):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Policy inference server"
+        description="PhoeniQX policy inference server"
     )
 
     parser.add_argument(

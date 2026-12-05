@@ -8,7 +8,7 @@ from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
 
 from .base import Policy
 
-logger = logging.getLogger("policy_server")
+logger = logging.getLogger("phoeniqx.policies.lerobot")
 
 class PolicyLeRobot(Policy):
 

@@ -1,12 +1,16 @@
-# lerobot_qnx
+# PhoeniQX
+
+A fault-resilient robotics runtime for Physical AI on QNX, designed to rise again after failure.
+
+PhoeniQX bridges probabilistic AI inference with predictable robot control through process-level fault isolation, automatic process recovery, and inference failover.
 
 ## Setup
 1. Activate python venv
 2. Load QNX SDP environment (i.e. `source <QNX SDP Install Path>/qnxsdp-env.sh`)
 3. Set the Raspberry Pi 5 host name and remote dir (i.e. where all the bins are pushed to), for example:
     ```
-    export RPI_HOST="qnxuser@qnxpi.local"
-    export RPI_REMOTE_DIR="qnx-apps"
+    export PQX_RPI_HOST="qnxuser@qnxpi.local"
+    export PQX_RPI_REMOTE_DIR="phoeniqx"
     ```
     - Recommend to replace qnxpi.local with actual IP of the Raspberry Pi. The hostname resolution sometimes doesn't work.
     - Can use `ping -c 1 qnxpi.local` to check Raspberry Pi IP.
@@ -14,6 +18,8 @@
     ```
     source envsetup.sh
     ```
+    This exports `PQX_PROJECT_ROOT`, `PQX_TARGET_DIR`,
+    `PQX_BUILD_DIR`, and `PQX_BIN_DIR`.
 
 ## Device setup
 

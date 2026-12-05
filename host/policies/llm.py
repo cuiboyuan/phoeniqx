@@ -10,7 +10,7 @@ from pydantic import BaseModel
 
 from .base import Policy
 
-logger = logging.getLogger("policy_server")
+logger = logging.getLogger("phoeniqx.policies.llm")
 
 
 JOINT_NAMES = (

@@ -12,6 +12,8 @@
 #include <string>
 #include <utility>
 
+namespace pqx {
+
 struct Camera::CaptureState {
     using Clock = std::chrono::steady_clock;
 
@@ -240,3 +242,5 @@ CameraFrame Camera::wait_for_frame()
 
     return frame;
 }
+
+} // namespace pqx

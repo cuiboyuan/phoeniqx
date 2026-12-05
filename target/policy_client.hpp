@@ -12,6 +12,8 @@
 #include "camera.hpp"
 #include "robot.hpp"
 
+namespace pqx {
+
 using json = nlohmann::json;
 using ActionChunk = std::vector<JointPositions>;
 
@@ -293,3 +295,4 @@ private:
         return length;
     }
 };
+} // namespace pqx

@@ -1,13 +1,13 @@
 #!/bin/bash
 
 # Project paths
-export PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export TARGET_DIR="$PROJECT_ROOT/target"
-export BUILD_DIR="$TARGET_DIR/build"
-export BIN_DIR="$BUILD_DIR/bin"
+export PQX_PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PQX_TARGET_DIR="$PQX_PROJECT_ROOT/target"
+export PQX_BUILD_DIR="$PQX_TARGET_DIR/build"
+export PQX_BIN_DIR="$PQX_BUILD_DIR/bin"
 
 # Load QNX utility functions
-source "$PROJECT_ROOT/qnx_tools.sh" || return 1
+source "$PQX_PROJECT_ROOT/pqx_tools.sh" || return 1
 
-echo "QNX environment loaded."
-qnx_help
+echo "PhoeniQX development environment loaded."
+pqx_help

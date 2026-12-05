@@ -4,6 +4,8 @@
 #include <memory>
 #include <vector>
 
+namespace pqx {
+
 struct CameraFrame {
     int width = 0;
     int height = 0;
@@ -28,3 +30,5 @@ private:
     int id_;
     std::unique_ptr<CaptureState> state_;
 };
+
+} // namespace pqx
