@@ -1,19 +1,12 @@
 import logging
 import threading
 
-import cv2
-import numpy as np
 import torch
 
 from lerobot.policies.factory import make_pre_post_processors
 from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
 
 from .base import Policy
-
-if __package__ == "policies":
-    from camera_utils import apply_orientation
-else:
-    from ..camera_utils import apply_orientation
 
 logger = logging.getLogger("policy_server")
 
@@ -103,47 +96,7 @@ class PolicyLeRobot(Policy):
             )
 
     @staticmethod
-    def decode_image(
-        data,
-        width,
-        height,
-        rotation=0,
-        flip="none",
-    ):
-        # Validate image dimensions.
-        if (
-            type(width) is not int
-            or type(height) is not int
-            or not 0 < width <= 1920
-            or not 0 < height <= 1080
-            or width % 2 != 0
-        ):
-            raise ValueError("Invalid image dimensions")
-
-        # YUYV uses two bytes per pixel.
-        expected_size = width * height * 2
-
-        if len(data) != expected_size:
-            raise ValueError(
-                f"Invalid image size: expected "
-                f"{expected_size}, got {len(data)}"
-            )
-
-        # Raw bytes -> YUYV NumPy array.
-        yuyv = np.frombuffer(
-            data,
-            dtype=np.uint8
-        ).reshape(height, width, 2)
-
-        # YUYV -> RGB.
-        rgb = cv2.cvtColor(
-            yuyv,
-            cv2.COLOR_YUV2RGB_YUY2
-        )
-
-        # Apply camera orientation.
-        rgb = apply_orientation(rgb, rotation, flip)
-
+    def prepare_image(rgb):
         # HWC uint8 -> CHW float32 in [0, 1].
         image = (
             torch.from_numpy(rgb)
@@ -162,27 +115,15 @@ class PolicyLeRobot(Policy):
         wrist,
         joint_positions,
         task,
-        overhead_size,
-        wrist_size,
-        overhead_orientation=(0, "none"),
-        wrist_orientation=(0, "none"),
         calibration=None,
     ):
         # Construct the LeRobot observation.
         observation = {
             "observation.images.camera1":
-                self.decode_image(
-                    overhead,
-                    *overhead_size,
-                    *overhead_orientation
-                ),
+                self.prepare_image(overhead),
 
             "observation.images.camera2":
-                self.decode_image(
-                    wrist,
-                    *wrist_size,
-                    *wrist_orientation
-                ),
+                self.prepare_image(wrist),
 
             "observation.state":
                 torch.tensor(

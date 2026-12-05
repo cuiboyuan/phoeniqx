@@ -16,11 +16,7 @@ class Policy(ABC):
         wrist,
         joint_positions,
         task,
-        overhead_size,
-        wrist_size,
-        overhead_orientation=(0, "none"),
-        wrist_orientation=(0, "none"),
         calibration=None,
     ):
-        """Return actions; calibration is the client's motor calibration object, if provided."""
+        """Accept oriented HWC uint8 RGB images and return actions."""
         raise NotImplementedError

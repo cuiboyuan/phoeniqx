@@ -10,12 +10,6 @@ from pydantic import BaseModel
 
 from .base import Policy
 
-if __package__ == "policies":
-    from camera_utils import apply_orientation
-else:
-    from ..camera_utils import apply_orientation
-
-
 logger = logging.getLogger("policy_server")
 
 
@@ -144,45 +138,8 @@ class PolicyLLM(Policy):
         return self.model
 
     @staticmethod
-    def encode_image(
-        data,
-        width,
-        height,
-        rotation=0,
-        flip="none",
-    ):
-        # Validate image dimensions.
-        if (
-            type(width) is not int
-            or type(height) is not int
-            or not 0 < width <= 1920
-            or not 0 < height <= 1080
-            or width % 2 != 0
-        ):
-            raise ValueError("Invalid image dimensions")
-
-        expected_size = width * height * 2
-
-        if len(data) != expected_size:
-            raise ValueError("Invalid YUYV image size")
-
-        # Raw YUYV -> BGR.
-        yuyv = np.frombuffer(
-            data,
-            dtype=np.uint8
-        ).reshape(height, width, 2)
-
-        image = cv2.cvtColor(
-            yuyv,
-            cv2.COLOR_YUV2BGR_YUY2
-        )
-
-        # Rotate and flip on the server side.
-        image = apply_orientation(
-            image,
-            rotation,
-            flip
-        )
+    def encode_image(rgb):
+        image = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
 
         # BGR -> JPEG.
         success, encoded = cv2.imencode(
@@ -308,10 +265,6 @@ class PolicyLLM(Policy):
         wrist,
         joint_positions,
         task,
-        overhead_size,
-        wrist_size,
-        overhead_orientation=(0, "none"),
-        wrist_orientation=(0, "none"),
         calibration=None,
     ):
         joint_limits = self.get_joint_limits(
@@ -329,17 +282,9 @@ class PolicyLLM(Policy):
         ):
             raise ValueError("Invalid robot state")
 
-        overhead_image = self.encode_image(
-            overhead,
-            *overhead_size,
-            *overhead_orientation
-        )
+        overhead_image = self.encode_image(overhead)
 
-        wrist_image = self.encode_image(
-            wrist,
-            *wrist_size,
-            *wrist_orientation
-        )
+        wrist_image = self.encode_image(wrist)
 
         observation = {
             "task": task,

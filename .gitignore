@@ -1,5 +1,7 @@
 **/build/*
 .local*
+/runs/
 *.png
 *.jpg
 *.jpeg
+*.pyc

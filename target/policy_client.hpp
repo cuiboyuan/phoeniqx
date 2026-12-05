@@ -3,6 +3,7 @@
 #include <curl/curl.h>
 
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 #include <stdexcept>
@@ -52,6 +53,7 @@ public:
         const CameraOrientation& wrist_orientation = {})
     {
         json metadata = {
+            {"run_id", run_id_},
             {"observation_id", observation_id},
             {"joint_positions", positions},
             {"calibration", calibration},
@@ -178,6 +180,24 @@ public:
     }
 
 private:
+    static std::string make_run_id()
+    {
+        std::random_device random;
+        std::uniform_int_distribution<int> byte(0, 255);
+        const char* hex = "0123456789abcdef";
+        std::string id;
+        id.reserve(32);
+
+        for (int i = 0; i < 16; ++i) {
+            int value = byte(random);
+            id += hex[value >> 4];
+            id += hex[value & 15];
+        }
+
+        return id;
+    }
+
+    const std::string run_id_ = make_run_id();
     CURL* curl_;
     std::string url_;
 
