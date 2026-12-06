@@ -88,7 +88,7 @@ std::string task_config_path(const std::string& override_path)
         throw std::runtime_error("Cannot locate pqxctl; use --task-config");
     }
     return (std::filesystem::path(executable).parent_path() /
-            "config" / "task.json").string();
+            "config" / "taskd.json").string();
 }
 
 void fallback_stop(const std::string& path)
