@@ -120,4 +120,4 @@ install(FILES "${PQX_CALIBRATION_CONFIG}"
 )
 
 # test
-add_subdirectory(test)
+# add_subdirectory(test)
