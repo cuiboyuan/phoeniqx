@@ -2,6 +2,7 @@
 
 #include <camera/camera_api.h>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdlib>
@@ -189,7 +190,7 @@ void Camera::request_capture()
 }
 
 
-CameraFrame Camera::wait_for_frame()
+CameraFrame Camera::wait_for_frame(const std::function<bool()>& cancelled)
 {
     auto& s = *state_;
 
@@ -202,14 +203,24 @@ CameraFrame Camera::wait_for_frame()
         );
     }
 
-    bool received = s.ready.wait_until(
-        lock,
-        s.deadline,
-        [&] {
-            return s.status == CaptureState::Status::Ready ||
-                   s.status == CaptureState::Status::Failed;
-        }
-    );
+    while (s.status == CaptureState::Status::Pending &&
+           CaptureState::Clock::now() < s.deadline &&
+           !(cancelled && cancelled())) {
+        s.ready.wait_until(lock, std::min(
+            s.deadline, CaptureState::Clock::now() +
+                std::chrono::milliseconds(50)));
+    }
+
+    if (cancelled && cancelled()) {
+        s.status = CaptureState::Status::Idle;
+        s.frame = CameraFrame{};
+        throw std::runtime_error(
+            "Camera " + std::to_string(id_) + " capture cancelled"
+        );
+    }
+
+    const bool received = s.status == CaptureState::Status::Ready ||
+                          s.status == CaptureState::Status::Failed;
 
     if (!received) {
         s.status = CaptureState::Status::Idle;
@@ -241,6 +252,15 @@ CameraFrame Camera::wait_for_frame()
               << " bytes\n";
 
     return frame;
+}
+
+void Camera::cancel_capture()
+{
+    auto& s = *state_;
+    std::lock_guard<std::mutex> lock(s.mutex);
+    s.status = CaptureState::Status::Idle;
+    s.frame = CameraFrame{};
+    s.ready.notify_all();
 }
 
 } // namespace pqx

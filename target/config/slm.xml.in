@@ -1,0 +1,18 @@
+<SLM:system>
+    <SLM:component name="pqxrobotd">
+        <SLM:command>@PQX_RPI_ROOT@/pqxrobotd</SLM:command>
+        <SLM:args>--config "@PQX_RPI_ROOT@/config/robotd.json"</SLM:args>
+        <SLM:cd>@PQX_RPI_ROOT@</SLM:cd>
+        <SLM:stdout iomode="w">/dev/slog2/stdout</SLM:stdout>
+        <SLM:stderr iomode="w">/dev/slog2/stderr</SLM:stderr>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="pqxtaskd">
+        <SLM:command>@PQX_RPI_ROOT@/pqxtaskd</SLM:command>
+        <SLM:args>--config "@PQX_RPI_ROOT@/config/taskd.json"</SLM:args>
+        <SLM:cd>@PQX_RPI_ROOT@</SLM:cd>
+        <SLM:stdout iomode="w">/dev/slog2/stdout</SLM:stdout>
+        <SLM:stderr iomode="w">/dev/slog2/stderr</SLM:stderr>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

@@ -2,13 +2,21 @@
 
 # Build all QNX applications
 pqx_build() {
+    if [[ -z "${PQX_ARTIFACTS_DIR:-}" ]]; then
+        echo "Set PQX_ARTIFACTS_DIR first; load envsetup.sh." >&2
+        return 1
+    fi
+
     cmake -S "$PQX_TARGET_DIR" \
           -B "$PQX_BUILD_DIR" \
           -DCMAKE_TOOLCHAIN_FILE="$PQX_TARGET_DIR/qnx.toolchain.cmake" \
           -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$PQX_BIN_DIR" \
           || return 1
 
-    cmake --build "$PQX_BUILD_DIR" --parallel "$(nproc)"
+    cmake --build "$PQX_BUILD_DIR" --parallel "$(nproc)" \
+          || return 1
+
+    cmake --install "$PQX_BUILD_DIR" --prefix "$PQX_ARTIFACTS_DIR"
 }
 
 
@@ -19,27 +27,82 @@ pqx_clean() {
 }
 
 
-# Transfer compiled binaries to Raspberry Pi
+# Transfer the artifacts declared in pqx_artifacts.sh to Raspberry Pi.
 pqx_deploy() (
-    shopt -s nullglob
+    local -a PQX_DEPLOY_ARTIFACTS=() PQX_DEPLOY_DIRECTORIES=()
+    local i source destination directory
+    local remote_dir remote_root mkdir_command
 
-    local binaries=()
-    local file
-
-    for file in "$PQX_BIN_DIR"/*; do
-        if [[ -f "$file" && -x "$file" ]]; then
-            binaries+=("$file")
+    if [[ -z "${PQX_RPI_HOST:-}" || -z "${PQX_RPI_REMOTE_DIR:-}" ]]; then
+        echo "Set PQX_RPI_HOST and PQX_RPI_REMOTE_DIR first." >&2
+        return 1
+    fi
+    if [[ -z "${PQX_PROJECT_ROOT:-}" || ! -r "$PQX_PROJECT_ROOT/pqx_artifacts.sh" ]]; then
+        echo "Cannot read pqx_artifacts.sh. Load envsetup.sh first." >&2
+        return 1
+    fi
+    if ! source "$PQX_PROJECT_ROOT/pqx_artifacts.sh"; then
+        echo "Cannot load deployment artifact manifest." >&2
+        return 1
+    fi
+    if (( ${#PQX_DEPLOY_ARTIFACTS[@]} == 0 || ${#PQX_DEPLOY_ARTIFACTS[@]} % 2 != 0 )); then
+        echo "Invalid deployment artifact manifest." >&2
+        return 1
+    fi
+    for ((i = 0; i < ${#PQX_DEPLOY_ARTIFACTS[@]}; i += 2)); do
+        source=${PQX_DEPLOY_ARTIFACTS[i]}
+        destination=${PQX_DEPLOY_ARTIFACTS[i+1]}
+        if [[ ! -f "$source" || ! -r "$source" ]]; then
+            echo "Missing or invalid deployment artifact: $source" >&2
+            return 1
+        fi
+        if [[ -z "$destination" || "$destination" == /* || "$destination" == */ ||
+              "/$destination/" == *"/../"* || "$destination" == *$'\n'* ]]; then
+            echo "Invalid deployment destination: $destination" >&2
+            return 1
+        fi
+        directory=${destination%/*}
+        [[ "$directory" == "$destination" ]] && directory=.
+        PQX_DEPLOY_DIRECTORIES+=("$directory")
+    done
+    for directory in "${PQX_DEPLOY_DIRECTORIES[@]}"; do
+        if [[ -z "$directory" || "$directory" == /* ||
+              "/$directory/" == *"/../"* || "$directory" == *$'\n'* ]]; then
+            echo "Invalid deployment directory: $directory" >&2
+            return 1
         fi
     done
 
-    if [[ ${#binaries[@]} -eq 0 ]]; then
-        echo "No binaries found. Run pqx_build first."
+    remote_dir=${PQX_RPI_REMOTE_DIR//\'/\'\\\'\'}
+    remote_root=$(ssh "$PQX_RPI_HOST" \
+        "mkdir -p '$remote_dir' && cd '$remote_dir' && pwd -P") || {
+            echo "Cannot create or resolve the remote deployment directory." >&2
+            return 1
+        }
+    if [[ -z "$remote_root" || "$remote_root" == *$'\n'* ||
+          "$remote_root" == *'"'* || "$remote_root" == *'\'* ]]; then
+        echo "Cannot determine remote deployment directory." >&2
         return 1
     fi
-
-    ssh "$PQX_RPI_HOST" "mkdir -p '$PQX_RPI_REMOTE_DIR'" || return 1
-
-    scp "${binaries[@]}" "$PQX_RPI_HOST:$PQX_RPI_REMOTE_DIR/"
+    mkdir_command="mkdir -p"
+    for directory in "${PQX_DEPLOY_DIRECTORIES[@]}"; do
+        remote_dir="$remote_root/$directory"
+        remote_dir=${remote_dir//\'/\'\\\'\'}
+        mkdir_command+=" '$remote_dir'"
+    done
+    ssh "$PQX_RPI_HOST" "$mkdir_command" || {
+        echo "Cannot create remote artifact directories." >&2
+        return 1
+    }
+    for ((i = 0; i < ${#PQX_DEPLOY_ARTIFACTS[@]}; i += 2)); do
+        source=${PQX_DEPLOY_ARTIFACTS[i]}
+        destination=${PQX_DEPLOY_ARTIFACTS[i+1]}
+        scp "$source" "$PQX_RPI_HOST:$PQX_RPI_REMOTE_DIR/$destination" || {
+            echo "Failed to deploy artifact: $source" >&2
+            return 1
+        }
+    done
+    echo "Deployed to $remote_root."
 )
 
 

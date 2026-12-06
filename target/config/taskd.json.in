@@ -1,0 +1,21 @@
+{
+  "cameras": {
+    "overhead_id": 5,
+    "wrist_id": 8
+  },
+  "policy": {
+    "primary": {
+      "host": "@PQX_PRIMARY_POLICY_SERVER_IP@",
+      "port": @PQX_PRIMARY_POLICY_SERVER_PORT@
+    },
+    "backup": {
+      "host": "@PQX_BACKUP_POLICY_SERVER_IP@",
+      "port": @PQX_BACKUP_POLICY_SERVER_PORT@
+    },
+    "inference_timeout_seconds": 60
+  },
+  "max_actions_per_inference": 50,
+  "primary_inference_threshold": 10,
+  "backup_inference_threshold": 10,
+  "state_dir": "../state"
+}

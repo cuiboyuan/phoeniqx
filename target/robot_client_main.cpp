@@ -6,8 +6,8 @@
 #include <getopt.h>
 
 #include "camera.hpp"
-#include "robot.hpp"
-#include "policy_client.hpp"
+#include "so101_robot.hpp"
+#include "http_policy_client.hpp"
 
 using pqx::Camera;
 using pqx::CameraFrame;

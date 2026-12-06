@@ -2,21 +2,24 @@
 
 #include <curl/curl.h>
 
+#include <cmath>
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 #include <stdexcept>
 #include <iostream>
 
 #include "camera.hpp"
-#include "robot.hpp"
+#include "joint.hpp"
+#include "nlohmann/json.hpp"
 
 namespace pqx {
 
 using json = nlohmann::json;
-using ActionChunk = std::vector<JointPositions>;
-
 struct CameraOrientation {
     int rotation = 0;
     std::string flip = "none";
@@ -25,7 +28,9 @@ struct CameraOrientation {
 class PolicyClient {
 public:
     PolicyClient(const std::string& ip, int port, long timeout_seconds = 60,
-                 const std::string& backup_ip = "", int backup_port = 8001)
+                 const std::string& backup_ip = "", int backup_port = 8001,
+                 const std::string& run_id = "",
+                 std::function<bool()> cancelled = {})
         : url_(
             "http://" + ip + ":" +
             std::to_string(port) + "/infer"
@@ -33,7 +38,9 @@ public:
           backup_url_(backup_ip.empty() ? "" :
             "http://" + backup_ip + ":" +
             std::to_string(backup_port) + "/infer"),
-          timeout_seconds_(timeout_seconds)
+          timeout_seconds_(timeout_seconds),
+          run_id_(run_id.empty() ? make_run_id() : run_id),
+          cancelled_(std::move(cancelled))
     {
         if (timeout_seconds_ <= 0) {
             throw std::invalid_argument("Inference timeout must be positive");
@@ -81,6 +88,42 @@ public:
             backup_url_, observation_id, positions, calibration, task, overhead,
             wrist, overhead_orientation, wrist_orientation
         );
+    }
+
+    ActionChunk infer_selected(
+        bool backup,
+        uint64_t observation_id,
+        const JointPositions& positions,
+        const json& calibration,
+        const std::string& task,
+        const CameraFrame& overhead,
+        const CameraFrame& wrist,
+        const CameraOrientation& overhead_orientation = {},
+        const CameraOrientation& wrist_orientation = {})
+    {
+        const auto& url = backup ? backup_url_ : url_;
+        if (url.empty()) {
+            throw std::runtime_error("Backup policy is not configured");
+        }
+        return infer_from(url, observation_id, positions, calibration, task,
+                          overhead, wrist, overhead_orientation, wrist_orientation);
+    }
+
+    static std::string make_run_id()
+    {
+        std::random_device random;
+        std::uniform_int_distribution<int> byte(0, 255);
+        const char* hex = "0123456789abcdef";
+        std::string id;
+        id.reserve(32);
+
+        for (int i = 0; i < 16; ++i) {
+            int value = byte(random);
+            id += hex[value >> 4];
+            id += hex[value & 15];
+        }
+
+        return id;
     }
 
 private:
@@ -161,6 +204,9 @@ private:
         curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT_MS, 3000L);
         curl_easy_setopt(curl_, CURLOPT_TIMEOUT, timeout_seconds_);
         curl_easy_setopt(curl_, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(curl_, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(curl_, CURLOPT_XFERINFOFUNCTION, &progress_callback);
+        curl_easy_setopt(curl_, CURLOPT_XFERINFODATA, this);
 
         // Send request synchronously
         CURLcode result = curl_easy_perform(curl_);
@@ -223,28 +269,24 @@ private:
         return actions;
     }
 
-    static std::string make_run_id()
-    {
-        std::random_device random;
-        std::uniform_int_distribution<int> byte(0, 255);
-        const char* hex = "0123456789abcdef";
-        std::string id;
-        id.reserve(32);
-
-        for (int i = 0; i < 16; ++i) {
-            int value = byte(random);
-            id += hex[value >> 4];
-            id += hex[value & 15];
-        }
-
-        return id;
-    }
-
-    const std::string run_id_ = make_run_id();
     CURL* curl_;
     std::string url_;
     std::string backup_url_;
     long timeout_seconds_;
+    const std::string run_id_;
+    std::function<bool()> cancelled_;
+
+    static int progress_callback(void* context, curl_off_t, curl_off_t,
+                                 curl_off_t, curl_off_t)
+    {
+        const auto& self = *static_cast<PolicyClient*>(context);
+        try {
+            return self.cancelled_ && self.cancelled_() ? 1 : 0;
+        } catch (const std::exception& error) {
+            std::cerr << "Inference cancellation check failed: " << error.what() << '\n';
+            return 1;
+        }
+    }
 
     static void add_image(
     curl_mime* mime,
