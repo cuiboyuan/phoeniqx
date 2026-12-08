@@ -99,11 +99,11 @@ target_include_directories(pqx_common PUBLIC
 target_compile_definitions(pqx_common PUBLIC _QNX_SOURCE)
 target_link_libraries(pqx_common PUBLIC Threads::Threads)
 
-add_executable(pqxrobotd robot/src/robotd_main.cpp)
+add_executable(pqxrobotd robot/src/robotd_main.cpp robot/src/robot_service.cpp)
 target_include_directories(pqxrobotd PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/robot/inc)
 target_link_libraries(pqxrobotd PRIVATE pqx_common feetech)
 
-add_executable(pqxtaskd task/src/taskd_main.cpp task/src/camera.cpp)
+add_executable(pqxtaskd task/src/taskd_main.cpp task/src/task_service.cpp task/src/camera.cpp)
 target_include_directories(pqxtaskd PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/task/inc)
 target_link_libraries(pqxtaskd PRIVATE pqx_common camapi curl)
 
