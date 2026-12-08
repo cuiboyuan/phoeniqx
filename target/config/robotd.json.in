@@ -1,5 +1,5 @@
 {
-  "robot_usb_port": "/dev/serusb1",
+  "robot_usb_port": "@PQX_ROBOT_USB_PORT@",
   "calibration_config": "follower_arm.json",
   "joint_units": "degrees",
   "baud_rate": 1000000,
