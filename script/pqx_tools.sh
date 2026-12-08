@@ -37,11 +37,11 @@ pqx_deploy() (
         echo "Set PQX_RPI_HOST and PQX_RPI_REMOTE_DIR first." >&2
         return 1
     fi
-    if [[ -z "${PQX_PROJECT_ROOT:-}" || ! -r "$PQX_PROJECT_ROOT/pqx_artifacts.sh" ]]; then
+    if [[ -z "${PQX_PROJECT_ROOT:-}" || ! -r "$PQX_PROJECT_ROOT/script/pqx_artifacts.sh" ]]; then
         echo "Cannot read pqx_artifacts.sh. Load envsetup.sh first." >&2
         return 1
     fi
-    if ! source "$PQX_PROJECT_ROOT/pqx_artifacts.sh"; then
+    if ! source "$PQX_PROJECT_ROOT/script/pqx_artifacts.sh"; then
         echo "Cannot load deployment artifact manifest." >&2
         return 1
     fi
