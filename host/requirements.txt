@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+numpy
+opencv-python-headless
+python-multipart
+openai
+pydantic
+torch
+lerobot[smolvla]
