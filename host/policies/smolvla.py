@@ -8,9 +8,9 @@ from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
 
 from .base import Policy
 
-logger = logging.getLogger("phoeniqx.policies.lerobot")
+logger = logging.getLogger("phoeniqx.policies.smolvla")
 
-class PolicyLeRobot(Policy):
+class PolicySmolVLA(Policy):
 
     def __init__(self, model_path):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"

@@ -19,10 +19,10 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 if __package__:
     from .camera_utils import apply_orientation
-    from .policies import Policy, PolicyLeRobot, PolicyLLM
+    from .policies import Policy, PolicySmolVLA, PolicyG05, PolicyLLM
 else:
     from camera_utils import apply_orientation
-    from policies import Policy, PolicyLeRobot, PolicyLLM
+    from policies import Policy, PolicySmolVLA, PolicyG05, PolicyLLM
 
 
 logging.basicConfig(
@@ -317,9 +317,9 @@ def main():
 
     parser.add_argument(
         "--policy-type",
-        choices=("lerobot", "llm"),
-        default="lerobot",
-        help="Policy implementation (default: lerobot)"
+        choices=("smolvla", "g05", "llm"),
+        default="smolvla",
+        help="Policy implementation (default: smolvla)"
     )
 
     parser.add_argument(
@@ -343,8 +343,10 @@ def main():
 
     args = parser.parse_args()
 
-    if args.policy_type == "lerobot":
-        policy = PolicyLeRobot(args.model)
+    if args.policy_type == "smolvla":
+        policy = PolicySmolVLA(args.model)
+    elif args.policy_type == "g05":
+        policy = PolicyG05(args.model)
     else:
         policy = PolicyLLM(args.model)
 
