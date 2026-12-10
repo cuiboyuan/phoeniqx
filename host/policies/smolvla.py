@@ -54,6 +54,13 @@ class PolicySmolVLA(Policy):
             )
         )
 
+        if config.type == "molmoact2":
+            self.overhead_key = "observation.images.cam0"
+            self.wrist_key = "observation.images.cam1"
+        else:
+            self.overhead_key = "observation.images.camera1"
+            self.wrist_key = "observation.images.camera2"
+
         self.validate_model()
 
         logger.info("Model loaded successfully")
@@ -77,8 +84,8 @@ class PolicySmolVLA(Policy):
         features = self.policy.config.input_features
 
         required_features = [
-            "observation.images.camera1",
-            "observation.images.camera2",
+            self.overhead_key,
+            self.wrist_key,
             "observation.state"
         ]
 
@@ -131,10 +138,11 @@ class PolicySmolVLA(Policy):
     ):
         # Construct the LeRobot observation.
         observation = {
-            "observation.images.camera1":
+            self.overhead_key:
                 self.prepare_image(overhead),
 
-            "observation.images.camera2":
+            self.wrist_key
+            :
                 self.prepare_image(wrist),
 
             "observation.state":
