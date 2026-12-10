@@ -12,9 +12,9 @@
       "host": "@PQX_BACKUP_POLICY_SERVER_IP@",
       "port": @PQX_BACKUP_POLICY_SERVER_PORT@
     },
-    "inference_timeout_seconds": 60
+    "inference_timeout_seconds": 15
   },
-  "max_actions_per_inference": 50,
+  "max_actions_per_inference": 15,
   "primary_inference_threshold": 10,
   "backup_inference_threshold": 10,
   "state_dir": "../state"
