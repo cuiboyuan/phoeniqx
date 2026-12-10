@@ -1,7 +1,6 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-import copy
 from datetime import datetime, timezone
 import json
 import logging
@@ -19,9 +18,11 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 if __package__:
     from .camera_utils import apply_orientation
+    from .logging_config import add_client_address_argument, create_log_config
     from .policies import Policy, PolicySmolVLA, PolicyG05, PolicyLLM
 else:
     from camera_utils import apply_orientation
+    from logging_config import add_client_address_argument, create_log_config
     from policies import Policy, PolicySmolVLA, PolicyG05, PolicyLLM
 
 
@@ -341,6 +342,8 @@ def main():
         help="Server port"
     )
 
+    add_client_address_argument(parser)
+
     args = parser.parse_args()
 
     if args.policy_type == "smolvla":
@@ -352,15 +355,11 @@ def main():
 
     app = create_app(policy)
 
-    log_config = copy.deepcopy(uvicorn.config.LOGGING_CONFIG)
-    for formatter in log_config["formatters"].values():
-        formatter["fmt"] = "%(asctime)s " + formatter["fmt"]
-
     uvicorn.run(
         app,
         host=args.host,
         port=args.port,
-        log_config=log_config
+        log_config=create_log_config(args.hide_client_address, timestamps=True)
     )
 
 
