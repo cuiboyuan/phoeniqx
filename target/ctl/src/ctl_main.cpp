@@ -18,7 +18,7 @@ void usage()
 {
     std::cout
         << "Usage:\n"
-        << "  pqxctl start --task TEXT [--duration SECONDS]\n"
+        << "  pqxctl start --task TEXT --duration SECONDS\n"
         << "    [--overhead-rotation 0|90|180|270]\n"
         << "    [--overhead-flip none|horizontal|vertical|both]\n"
         << "    [--wrist-rotation 0|90|180|270]\n"
@@ -42,7 +42,7 @@ int number(const char* text, const char* option)
 pqx::json parse_start(int argc, char** argv)
 {
     pqx::json request = {
-        {"command", "start"}, {"task", ""}, {"duration", 1}, {"execute", true},
+        {"command", "start"}, {"task", ""}, {"execute", true},
         {"overhead", {{"rotation", 0}, {"flip", "none"}}},
         {"wrist", {{"rotation", 0}, {"flip", "none"}}}
     };
@@ -75,6 +75,9 @@ pqx::json parse_start(int argc, char** argv)
     if (optind != argc || request.at("task").get<std::string>().empty()) {
         throw std::runtime_error("A task description is required");
     }
+    if (!request.contains("duration")) {
+        throw std::runtime_error("--duration is required");
+    }
     return request;
 }
 
@@ -104,7 +107,7 @@ void fallback_stop(const std::string& path)
     std::string robot_error;
     try {
         pqx::IpcClient robot(pqx::ROBOT_SERVICE);
-        robot.call({{"command", "stop"}});
+        robot.call({{"command", "stop"}, {"return_to_start", true}});
     } catch (const std::exception& error) {
         robot_error = error.what();
     }
@@ -115,7 +118,7 @@ void fallback_stop(const std::string& path)
             "; robot: " +
             (robot_error.empty() ? std::string("stop requested") : robot_error));
     }
-    std::cout << "Task cancellation recorded; robot stop requested.\n";
+    std::cout << "Task cancellation recorded; robot stop and return requested." << std::endl;
 }
 
 } // namespace
@@ -163,7 +166,7 @@ int main(int argc, char** argv)
         }
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "pqxctl: " << error.what() << '\n';
+        std::cerr << "pqxctl: " << error.what() << std::endl;
         return 1;
     }
 }

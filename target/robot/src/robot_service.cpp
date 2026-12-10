@@ -63,7 +63,25 @@ public:
             if (!ready_) {
                 throw std::runtime_error("Robot stop unconfirmed: " + error_);
             }
+            const bool return_to_start = request.value("return_to_start", false);
+            const bool return_in_progress = return_requested_ || returning_;
+            const bool should_return = return_to_start &&
+                ((!queue_.task().empty() && !queue_.stopped() && queue_.executing()) ||
+                 return_in_progress);
             queue_.stop();
+            if (should_return) {
+                if (!return_in_progress) {
+                    stop_requested_ = false;
+                    return_requested_ = true;
+                    return_confirmed_ = false;
+                    hold_confirmed_ = false;
+                }
+                changed_.notify_all();
+                return {{"state", "returning"}};
+            }
+            if (return_to_start && return_confirmed_) {
+                return {{"state", "idle"}};
+            }
             stop_requested_ = true;
             hold_confirmed_ = false;
             changed_.notify_all();
@@ -227,6 +245,11 @@ private:
                 return false;
             }
             start = start_positions_;
+            if (!torque_enabled_) {
+                robot.write_raw_positions(robot.read_raw_positions());
+                robot.enable_torque();
+                torque_enabled_ = true;
+            }
             robot.write_raw_positions(start);
         }
         const auto deadline = std::chrono::steady_clock::now() +
@@ -364,10 +387,10 @@ private:
                 try {
                     hold(*robot);
                 } catch (const std::exception& hold_error) {
-                    std::cerr << "Robot hold failed: " << hold_error.what() << '\n';
+                    std::cerr << "Robot hold failed: " << hold_error.what() << std::endl;
                 }
             }
-            std::cerr << "Robot fault; stop unconfirmed: " << error.what() << '\n';
+            std::cerr << "Robot fault; stop unconfirmed: " << error.what() << std::endl;
             std::lock_guard<std::mutex> lock(mutex_);
             ready_ = false;
             hold_confirmed_ = false;

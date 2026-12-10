@@ -303,7 +303,7 @@ private:
                 << "[WARNING] " << JOINT_NAMES[i]
                 << ": clamped target from "
                 << raw << " to " << clamped
-                << '\n';
+                << std::endl;
         }
 
         return static_cast<int>(std::round(clamped));

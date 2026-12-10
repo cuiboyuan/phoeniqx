@@ -55,7 +55,7 @@ int main(int argc, char** argv)
         curl_global_cleanup();
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "pqxtaskd: " << error.what() << '\n';
+        std::cerr << "pqxtaskd: " << error.what() << std::endl;
         return 1;
     }
 }

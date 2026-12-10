@@ -283,7 +283,7 @@ private:
         try {
             return self.cancelled_ && self.cancelled_() ? 1 : 0;
         } catch (const std::exception& error) {
-            std::cerr << "Inference cancellation check failed: " << error.what() << '\n';
+            std::cerr << "Inference cancellation check failed: " << error.what() << std::endl;
             return 1;
         }
     }

@@ -143,7 +143,7 @@ Camera::Camera(int id)
     }
 
     std::cout << "Started camera " << id_
-              << ", warming up...\n";
+              << ", warming up..." << std::endl;
 }
 
 
@@ -157,14 +157,14 @@ Camera::~Camera()
 
     if (close_err != CAMERA_EOK) {
         std::cerr << "Camera " << id_
-                  << " close failed\n";
+                  << " close failed" << std::endl;
 
         std::_Exit(1);
     }
 
     if (stop_err != CAMERA_EOK) {
         std::cerr << "Camera " << id_
-                  << " stop failed\n";
+                  << " stop failed" << std::endl;
     }
 }
 
@@ -249,7 +249,7 @@ CameraFrame Camera::wait_for_frame(const std::function<bool()>& cancelled)
               << ": " << frame.width
               << "x" << frame.height
               << ", " << frame.bytes.size()
-              << " bytes\n";
+              << " bytes" << std::endl;
 
     return frame;
 }

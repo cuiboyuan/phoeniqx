@@ -82,8 +82,9 @@ public:
         if (command == "stop") {
             cancelled_.store(true);
             std::string robot_error;
+            pqx::json robot;
             try {
-                robot_call({{"command", "stop"}});
+                robot = robot_call({{"command", "stop"}, {"return_to_start", true}});
             } catch (const std::exception& error) {
                 robot_error = error.what();
             }
@@ -94,7 +95,8 @@ public:
                 throw std::runtime_error(
                     "Task cancellation recorded, robot stop unconfirmed: " + robot_error);
             }
-            return {{"state", stopped ? "stopping" : "idle"}};
+            return {{"state", robot.value("state", "") == "returning"
+                ? "returning" : (stopped ? "stopping" : "idle")}};
         }
         if (command != "start") {
             throw std::runtime_error("Unknown task request");
@@ -201,9 +203,9 @@ private:
                 }
             });
         } catch (const std::exception& error) {
-            std::cerr << "Cannot record task failure: " << error.what() << '\n';
+            std::cerr << "Cannot record task failure: " << error.what() << std::endl;
         }
-        std::cerr << "Task failed: " << message << '\n';
+        std::cerr << "Task failed: " << message << std::endl;
     }
 
     void session(pqx::json& state)
@@ -265,7 +267,7 @@ private:
                     session(state);
                     connected = true;
                 } catch (const std::exception& error) {
-                    std::cerr << "Waiting for robot: " << error.what() << '\n';
+                    std::cerr << "Waiting for robot: " << error.what() << std::endl;
                     std::this_thread::sleep_for(std::chrono::milliseconds(250));
                     continue;
                 }
@@ -274,7 +276,7 @@ private:
             try {
                 robot = robot_call({{"command", "status"}});
             } catch (const std::exception& error) {
-                std::cerr << "Robot connection lost: " << error.what() << '\n';
+                std::cerr << "Robot connection lost: " << error.what() << std::endl;
                 connected = false;
                 robot_lost_.store(true);
                 continue;
@@ -342,7 +344,7 @@ private:
                     store_.update(id, [](pqx::json& saved) { saved["backup"] = true; });
                     state["backup"] = true;
                     std::cerr << "Primary inference failed: " << error.what()
-                              << "; switching to backup\n";
+                              << "; switching to backup" << std::endl;
                     continue;
                 }
                 fail(id, error.what());
@@ -370,7 +372,7 @@ private:
                                 {"actions", actions}});
                 });
             } catch (const std::exception& error) {
-                std::cerr << "Action submission failed: " << error.what() << '\n';
+                std::cerr << "Action submission failed: " << error.what() << std::endl;
                 connected = false;
                 robot_lost_.store(true);
             }
@@ -401,7 +403,9 @@ private:
                 }
                 store_.update(id, [](pqx::json& saved) { saved["status"] = "completed"; });
             } catch (const std::exception& error) {
-                fail(id, std::string("Task completion unconfirmed: ") + error.what());
+                if (!cancelled_.load()) {
+                    fail(id, std::string("Task completion unconfirmed: ") + error.what());
+                }
             }
         }
     }
@@ -437,7 +441,7 @@ private:
                     session_id_.clear();
                 }
             } catch (const std::exception& error) {
-                std::cerr << "Task-state error: " << error.what() << '\n';
+                std::cerr << "Task-state error: " << error.what() << std::endl;
                 std::this_thread::sleep_for(std::chrono::milliseconds(250));
             }
         }
@@ -464,7 +468,7 @@ private:
                 } catch (const std::exception& error) {
                     robot_lost_.store(true);
                     robot_connected_.store(false);
-                    std::cerr << "Robot heartbeat failed: " << error.what() << '\n';
+                    std::cerr << "Robot heartbeat failed: " << error.what() << std::endl;
                 }
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(200));

@@ -49,7 +49,7 @@ int main(int argc, char** argv)
         signals.join();
         return robot.failed() ? 1 : 0;
     } catch (const std::exception& error) {
-        std::cerr << "pqxrobotd: " << error.what() << '\n';
+        std::cerr << "pqxrobotd: " << error.what() << std::endl;
         return 1;
     }
 }
