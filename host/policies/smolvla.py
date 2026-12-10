@@ -3,8 +3,11 @@ import threading
 
 import torch
 
-from lerobot.policies.factory import make_pre_post_processors
-from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
+from lerobot.configs.policies import PreTrainedConfig
+from lerobot.policies.factory import (
+    get_policy_class,
+    make_pre_post_processors,
+)
 
 from .base import Policy
 
@@ -21,7 +24,16 @@ class PolicySmolVLA(Policy):
         logger.info("Using device: %s", self.device)
 
         # Load the pretrained policy.
-        self.policy = SmolVLAPolicy.from_pretrained(model_path)
+        config = PreTrainedConfig.from_pretrained(model_path)
+        config.device = self.device
+
+        logger.info("Policy type: %s", config.type)
+
+        policy_class = get_policy_class(config.type)
+        self.policy = policy_class.from_pretrained(
+            model_path,
+            config=config
+        )
         self.policy.to(self.device)
         self.policy.eval()
 
