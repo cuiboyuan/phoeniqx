@@ -284,7 +284,7 @@ int main(int argc, char** argv)
     std::signal(SIGTERM, stop_handler);
 
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
-        std::cerr << "Failed to initialize curl\n";
+        std::cerr << "Failed to initialize curl" << std::endl;
         return 1;
     }
 

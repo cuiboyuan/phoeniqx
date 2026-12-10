@@ -254,7 +254,27 @@ private:
             state.at("run_id").get<std::string>(),
             [&] { return cancelled_.load() || robot_lost_.load() ||
                          pqx::monotonic_ns() >= deadline; });
+        const auto check_primary = [&] {
+            try {
+                policy.check_primary();
+                return true;
+            } catch (const std::exception& error) {
+                if (!cancelled_.load() && !robot_lost_.load() &&
+                    pqx::monotonic_ns() < deadline) {
+                    std::cerr << "Primary policy recovery check failed: "
+                              << error.what() << std::endl;
+                }
+                return false;
+            }
+        };
+        const auto switch_to_primary = [&] {
+            store_.update(id, [](pqx::json& saved) { saved["backup"] = false; });
+            state["backup"] = false;
+            std::cout << "Primary policy is ready; switching back to primary" << std::endl;
+        };
         bool connected = false;
+        auto next_primary_check = std::chrono::steady_clock::now() +
+            std::chrono::seconds(5);
         while (running_.load() && !cancelled_.load() &&
                pqx::monotonic_ns() < deadline) {
             if (!active(id)) {
@@ -285,7 +305,20 @@ private:
                 fail(id, robot.value("error", "Robot is not ready"));
                 return;
             }
-            const bool backup = state.at("backup").get<bool>();
+            bool backup = state.at("backup").get<bool>();
+            if (backup && std::chrono::steady_clock::now() >= next_primary_check) {
+                next_primary_check = std::chrono::steady_clock::now() +
+                    std::chrono::seconds(5);
+                const bool primary_ready = check_primary();
+                if (cancelled_.load() || robot_lost_.load() ||
+                    pqx::monotonic_ns() >= deadline) {
+                    continue;
+                }
+                if (primary_ready) {
+                    switch_to_primary();
+                    backup = false;
+                }
+            }
             const int threshold = backup ? config_.backup_inference_threshold
                                          : config_.primary_inference_threshold;
             if (robot.at("remaining").get<int>() >= threshold) {
@@ -323,15 +356,19 @@ private:
                 saved["observation_id"] = observation;
             });
             pqx::ActionChunk actions;
-            try {
-                actions = policy.infer_selected(
-                    backup, observation, robot.at("joint_positions").get<pqx::JointPositions>(),
+            const auto infer = [&](bool use_backup) {
+                auto result = policy.infer_selected(
+                    use_backup, observation, robot.at("joint_positions").get<pqx::JointPositions>(),
                     state.at("calibration"), state.at("task").get<std::string>(), top, hand,
                     orientation(state, "overhead"), orientation(state, "wrist"));
                 if (pqx::monotonic_ns() - observed_ns >
                     static_cast<std::uint64_t>(config_.inference_timeout_seconds) * 1000000000ULL) {
                     throw std::runtime_error("Inference observation expired");
                 }
+                return result;
+            };
+            try {
+                actions = infer(backup);
             } catch (const std::exception& error) {
                 if (cancelled_.load() || pqx::monotonic_ns() >= deadline) {
                     break;
@@ -343,12 +380,45 @@ private:
                 if (!backup && !config_.backup.host.empty()) {
                     store_.update(id, [](pqx::json& saved) { saved["backup"] = true; });
                     state["backup"] = true;
+                    next_primary_check = std::chrono::steady_clock::now() +
+                        std::chrono::seconds(5);
                     std::cerr << "Primary inference failed: " << error.what()
                               << "; switching to backup" << std::endl;
                     continue;
                 }
-                fail(id, error.what());
-                return;
+                if (backup) {
+                    std::cerr << "Backup inference failed: " << error.what()
+                              << "; retrying primary" << std::endl;
+                    try {
+                        actions = infer(false);
+                    } catch (const std::exception& primary_error) {
+                        if (cancelled_.load() || pqx::monotonic_ns() >= deadline) {
+                            break;
+                        }
+                        if (robot_lost_.load()) {
+                            connected = false;
+                            continue;
+                        }
+                        fail(id, std::string("Backup inference failed: ") + error.what() +
+                                 "; primary retry failed: " + primary_error.what());
+                        return;
+                    }
+                    if (cancelled_.load() || pqx::monotonic_ns() >= deadline) {
+                        break;
+                    }
+                    if (robot_lost_.load()) {
+                        connected = false;
+                        continue;
+                    }
+                    if (!active(id)) {
+                        cancelled_.store(true);
+                        break;
+                    }
+                    switch_to_primary();
+                } else {
+                    fail(id, error.what());
+                    return;
+                }
             }
             if (cancelled_.load() || robot_lost_.load() ||
                 pqx::monotonic_ns() >= deadline || !active(id)) {

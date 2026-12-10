@@ -35,6 +35,10 @@ public:
             "http://" + ip + ":" +
             std::to_string(port) + "/infer"
         ),
+          health_url_(
+            "http://" + ip + ":" +
+            std::to_string(port) + "/health"
+        ),
           backup_url_(backup_ip.empty() ? "" :
             "http://" + backup_ip + ":" +
             std::to_string(backup_port) + "/infer"),
@@ -60,6 +64,35 @@ public:
 
     PolicyClient(const PolicyClient&) = delete;
     PolicyClient& operator=(const PolicyClient&) = delete;
+
+    void check_primary()
+    {
+        std::string response;
+        curl_easy_reset(curl_);
+        curl_easy_setopt(curl_, CURLOPT_URL, health_url_.c_str());
+        curl_easy_setopt(curl_, CURLOPT_WRITEFUNCTION, &write_callback);
+        curl_easy_setopt(curl_, CURLOPT_WRITEDATA, &response);
+        curl_easy_setopt(curl_, CURLOPT_CONNECTTIMEOUT_MS, 1000L);
+        curl_easy_setopt(curl_, CURLOPT_TIMEOUT_MS, 1000L);
+        curl_easy_setopt(curl_, CURLOPT_NOSIGNAL, 1L);
+        curl_easy_setopt(curl_, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(curl_, CURLOPT_XFERINFOFUNCTION, &progress_callback);
+        curl_easy_setopt(curl_, CURLOPT_XFERINFODATA, this);
+
+        const auto result = curl_easy_perform(curl_);
+        if (result != CURLE_OK) {
+            throw std::runtime_error(curl_easy_strerror(result));
+        }
+        long status = 0;
+        curl_easy_getinfo(curl_, CURLINFO_RESPONSE_CODE, &status);
+        if (status != 200) {
+            throw std::runtime_error("Primary health check returned HTTP " +
+                                     std::to_string(status));
+        }
+        if (json::parse(response).value("status", "") != "ready") {
+            throw std::runtime_error("Primary policy is not ready");
+        }
+    }
 
     ActionChunk infer(
         uint64_t observation_id,
@@ -271,6 +304,7 @@ private:
 
     CURL* curl_;
     std::string url_;
+    std::string health_url_;
     std::string backup_url_;
     long timeout_seconds_;
     const std::string run_id_;
