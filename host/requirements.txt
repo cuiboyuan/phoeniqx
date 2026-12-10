@@ -6,4 +6,4 @@ python-multipart
 openai
 pydantic
 torch
-lerobot[smolvla,g05,dataset]
+lerobot[smolvla,g05,dataset,molmoact2]
