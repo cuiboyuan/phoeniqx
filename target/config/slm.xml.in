@@ -1,0 +1,46 @@
+<SLM:system>
+    <!-- Platform dependencies -->
+    <SLM:component name="usb-ready">
+        <SLM:command launch="builtin">no_op</SLM:command>
+        <SLM:waitfor wait="pathname">/dev/usb/io-usb-otg</SLM:waitfor>
+    </SLM:component>
+    <SLM:component name="screen-ready">
+        <SLM:command launch="builtin">no_op</SLM:command>
+        <SLM:waitfor wait="pathname">/dev/screen</SLM:waitfor>
+    </SLM:component>
+    <!-- Hardware drivers -->
+    <SLM:component name="devc-serusb">
+        <SLM:command>devc-serusb</SLM:command>
+        <SLM:args>-o nodaemon</SLM:args>
+        <SLM:depend state="stateless">usb-ready</SLM:depend>
+        <SLM:waitfor wait="pathname">@PQX_ROBOT_USB_PORT_XML@</SLM:waitfor>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="sensor">
+        <SLM:command>sensor</SLM:command>
+        <SLM:args>-U 521:521 -b external -r /data/share/sensor -c /etc/config/sensor/sensor_rpi5.conf</SLM:args>
+        <SLM:depend state="stateless">usb-ready</SLM:depend>
+        <SLM:depend state="stateless">screen-ready</SLM:depend>
+        <SLM:waitfor wait="pathname">/dev/sensor</SLM:waitfor>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+    <!-- PQX daemons -->
+    <SLM:component name="pqxrobotd">
+        <SLM:command>@PQX_RPI_ROOT@/pqxrobotd</SLM:command>
+        <SLM:args>--config "@PQX_RPI_ROOT@/config/robotd.json"</SLM:args>
+        <SLM:cd>@PQX_RPI_ROOT@</SLM:cd>
+        <SLM:stdout iomode="w">/dev/slog2/stdout</SLM:stdout>
+        <SLM:stderr iomode="w">/dev/slog2/stderr</SLM:stderr>
+        <SLM:depend state="session">devc-serusb</SLM:depend>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+    <SLM:component name="pqxtaskd">
+        <SLM:command>@PQX_RPI_ROOT@/pqxtaskd</SLM:command>
+        <SLM:args>--config "@PQX_RPI_ROOT@/config/taskd.json"</SLM:args>
+        <SLM:cd>@PQX_RPI_ROOT@</SLM:cd>
+        <SLM:stdout iomode="w">/dev/slog2/stdout</SLM:stdout>
+        <SLM:stderr iomode="w">/dev/slog2/stderr</SLM:stderr>
+        <SLM:depend state="session">sensor</SLM:depend>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

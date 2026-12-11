@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -22,7 +23,8 @@ public:
     Camera& operator=(const Camera&) = delete;
 
     void request_capture();
-    CameraFrame wait_for_frame();
+    CameraFrame wait_for_frame(const std::function<bool()>& cancelled = {});
+    void cancel_capture();
 
 private:
     struct CaptureState;

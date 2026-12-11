@@ -8,6 +8,11 @@ import numpy as np
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
 
+if __package__:
+    from .logging_config import add_client_address_argument, create_log_config
+else:
+    from logging_config import add_client_address_argument, create_log_config
+
 router = APIRouter()
 
 OUTPUT = Path(__file__).resolve().parent / "captures"
@@ -165,5 +170,12 @@ def health():
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    parser = argparse.ArgumentParser(description="PhoeniQX camera test server")
+    add_client_address_argument(parser)
+    args = parser.parse_args()
+
+    uvicorn.run(
+        app, host="0.0.0.0", port=8000,
+        log_config=create_log_config(args.hide_client_address)
+    )
 

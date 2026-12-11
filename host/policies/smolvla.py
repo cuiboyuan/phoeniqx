@@ -3,14 +3,17 @@ import threading
 
 import torch
 
-from lerobot.policies.factory import make_pre_post_processors
-from lerobot.policies.smolvla.modeling_smolvla import SmolVLAPolicy
+from lerobot.configs.policies import PreTrainedConfig
+from lerobot.policies.factory import (
+    get_policy_class,
+    make_pre_post_processors,
+)
 
 from .base import Policy
 
-logger = logging.getLogger("phoeniqx.policies.lerobot")
+logger = logging.getLogger("phoeniqx.policies.smolvla")
 
-class PolicyLeRobot(Policy):
+class PolicySmolVLA(Policy):
 
     def __init__(self, model_path):
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -21,7 +24,16 @@ class PolicyLeRobot(Policy):
         logger.info("Using device: %s", self.device)
 
         # Load the pretrained policy.
-        self.policy = SmolVLAPolicy.from_pretrained(model_path)
+        config = PreTrainedConfig.from_pretrained(model_path)
+        config.device = self.device
+
+        logger.info("Policy type: %s", config.type)
+
+        policy_class = get_policy_class(config.type)
+        self.policy = policy_class.from_pretrained(
+            model_path,
+            config=config
+        )
         self.policy.to(self.device)
         self.policy.eval()
 
@@ -41,6 +53,13 @@ class PolicyLeRobot(Policy):
                 }
             )
         )
+
+        if config.type == "molmoact2":
+            self.overhead_key = "observation.images.cam0"
+            self.wrist_key = "observation.images.cam1"
+        else:
+            self.overhead_key = "observation.images.camera1"
+            self.wrist_key = "observation.images.camera2"
 
         self.validate_model()
 
@@ -65,8 +84,8 @@ class PolicyLeRobot(Policy):
         features = self.policy.config.input_features
 
         required_features = [
-            "observation.images.camera1",
-            "observation.images.camera2",
+            self.overhead_key,
+            self.wrist_key,
             "observation.state"
         ]
 
@@ -119,10 +138,11 @@ class PolicyLeRobot(Policy):
     ):
         # Construct the LeRobot observation.
         observation = {
-            "observation.images.camera1":
+            self.overhead_key:
                 self.prepare_image(overhead),
 
-            "observation.images.camera2":
+            self.wrist_key
+            :
                 self.prepare_image(wrist),
 
             "observation.state":

@@ -4,16 +4,15 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 
 #include "SMS_STS.h"
 #include "nlohmann/json.hpp"
+#include "joint.hpp"
 
 namespace pqx {
-
-using JointPositions = std::array<double, 6>;
-using EncoderPositions = std::array<int, 6>;
 
 class Robot {
 public:
@@ -26,12 +25,15 @@ public:
 
     Robot(const std::string& port,
           const std::string& calibration_path,
-          JointUnits units)
-        : units_(units)
+          JointUnits units,
+          int baud_rate = 1000000,
+          int speed = 100,
+          int acceleration = 10)
+        : units_(units), speed_(speed), acceleration_(acceleration)
     {
         load_calibration(calibration_path);
 
-        if (!servo_.begin(1000000, port.c_str())) {
+        if (!servo_.begin(baud_rate, port.c_str())) {
             throw std::runtime_error(
                 "Failed to open robot port: " + port
             );
@@ -83,23 +85,30 @@ public:
         return positions;
     }
 
+    bool stationary()
+    {
+        for (const auto& motor : calibration_) {
+            const int moving = servo_.ReadMove(motor.id);
+            const int speed = servo_.ReadSpeed(motor.id);
+            if (moving < 0 || speed < 0) {
+                throw std::runtime_error(
+                    "Failed to read motor motion state: " +
+                    std::to_string(motor.id)
+                );
+            }
+            if (moving != 0 || speed != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     void write_calibrated_positions(const JointPositions& positions)
     {
         EncoderPositions targets{};
-        auto current = read_raw_positions();
 
         for (std::size_t i = 0; i < NUM_JOINTS; ++i) {
             int target = uncalibrate(i, positions[i]);
-
-            // // Initial conservative movement guard.
-            // // Tune after verifying the physical robot.
-            // if (std::abs(target - current[i]) > 50) {
-            //     throw std::runtime_error(
-            //         "Excessive joint movement: " +
-            //         std::string(JOINT_NAMES[i])
-            //     );
-            // }
-
             targets[i] = target;
         }
 
@@ -123,8 +132,8 @@ public:
 
             ids[i] = calibration_[i].id;
             targets[i] = static_cast<s16>(positions[i]);
-            speeds[i] = 100;
-            accelerations[i] = 10;
+            speeds[i] = static_cast<u16>(speed_);
+            accelerations[i] = static_cast<u8>(acceleration_);
         }
 
         servo_.SyncWritePosEx(
@@ -139,7 +148,12 @@ public:
     void enable_torque()
     {
         for (const auto& motor : calibration_) {
-            servo_.EnableTorque(motor.id, 1);
+            if (servo_.EnableTorque(motor.id, 1) != 1) {
+                throw std::runtime_error(
+                    "Failed to enable torque for motor: " +
+                    std::to_string(motor.id)
+                );
+            }
         }
     }
 
@@ -175,6 +189,8 @@ private:
     SMS_STS servo_;
 
     JointUnits units_;
+    int speed_;
+    int acceleration_;
 
     std::array<Calibration, NUM_JOINTS> calibration_{};
     nlohmann::json calibration_config_;
@@ -287,7 +303,7 @@ private:
                 << "[WARNING] " << JOINT_NAMES[i]
                 << ": clamped target from "
                 << raw << " to " << clamped
-                << '\n';
+                << std::endl;
         }
 
         return static_cast<int>(std::round(clamped));

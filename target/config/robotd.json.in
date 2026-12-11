@@ -1,0 +1,10 @@
+{
+  "robot_usb_port": "@PQX_ROBOT_USB_PORT@",
+  "calibration_config": "follower_arm.json",
+  "joint_units": "degrees",
+  "baud_rate": 1000000,
+  "motor_speed": 100,
+  "motor_acceleration": 10,
+  "fps": 10,
+  "task_heartbeat_timeout_ms": 1000
+}

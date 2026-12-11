@@ -6,8 +6,8 @@
 #include <getopt.h>
 
 #include "camera.hpp"
-#include "robot.hpp"
-#include "policy_client.hpp"
+#include "so101_robot.hpp"
+#include "http_policy_client.hpp"
 
 using pqx::Camera;
 using pqx::CameraFrame;
@@ -284,7 +284,7 @@ int main(int argc, char** argv)
     std::signal(SIGTERM, stop_handler);
 
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
-        std::cerr << "Failed to initialize curl\n";
+        std::cerr << "Failed to initialize curl" << std::endl;
         return 1;
     }
 
