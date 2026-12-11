@@ -424,11 +424,9 @@ ssh qnxpi
 Install the driver:
 
 ```sh
-sudo cp /tmp/devc-serusb /sbin/devc-serusb
-sudo chmod 755 /sbin/devc-serusb
+sudo cp /tmp/devc-serusb /usr/bin/devc-serusb
+sudo chmod 755 /usr/bin/devc-serusb
 ```
-
-If `/sbin` is read-only, install the binary in a persistent, writable directory instead and update the PhoeniQX SLM configuration accordingly.
 
 Verify that the driver is available:
 

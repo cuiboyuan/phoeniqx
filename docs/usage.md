@@ -34,12 +34,12 @@ PhoeniQX supports the following policy implementations:
 | G0.5 | `g05` |
 | LLM-based policy (experimental) | `llm` |
 
-For example, to start a G0.5 policy server:
+For example, to start a MolmoAct2 policy server:
 
 ```bash
 python -u host/run_policy_server.py \
-    --policy-type g05 \
-    --model lerobot/g05_so101 \
+    --policy-type smolvla \
+    --model lerobot/MolmoAct2-SO100_101-LeRobot \
     --port 8000
 ```
 

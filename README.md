@@ -82,6 +82,8 @@ phoeniqx/
 
 - QNX OS 8.0 ([Quick Start Target Image for Raspberry Pi 5](https://www.qnx.com/developers/docs/qnxeverywhere/com.qnx.doc.target_images/topic/qsti/intro.html))
 - QNX Software Development Platform (SDP) 8.0
+- QNX SDP 8.0, including the QNX C++ toolchain (C++17)
+    - The CMake toolchain file for QNX cross-compilation is included in the repository (`target/qnx.toolchain.cmake`).
 - Linux or Windows Subsystem for Linux (WSL)
 - CMake 3.16 or later
 - Python, PyTorch, and LeRobot
