@@ -230,7 +230,129 @@ If hostname resolution is unreliable, replace `qnxpi.local` with the Raspberry P
 
 ### Configure the Cameras
 
-<!-- TODO: Document Sensor Framework configuration and camera identification. -->
+PhoeniQX uses the QNX Sensor Framework to acquire images from the overhead and wrist cameras. The Sensor Framework must be configured to identify both USB cameras.
+
+#### Identify the USB Cameras
+
+On the Raspberry Pi, connect only the overhead camera and list the connected USB devices:
+
+```sh
+usb
+```
+
+Locate the USB camera in the output. For example:
+
+```text
+USB 0 (XHCI) v10.00, v1.01 DDK, v2.00 HCD, DLL: Active
+
+Device Address             : 1
+Vendor                     : 0x0c45 (Innomaker)
+Product                    : 0x6366 (Innomaker-U20CAM-1080p-S1)
+Class                      : 0xef (Miscellaneous)
+Subclass                   : 0x02
+Protocol                   : 0x01
+```
+
+In this example, the Innomaker camera has a USB bus number of `0` and a device address of `1`.
+
+Record the bus number and device address of the overhead camera.
+
+With the overhead camera still connected, connect the wrist camera and run `usb` again. Identify the newly connected camera and record its bus number and device address.
+
+#### Configure the Sensor Framework
+
+On the QNX target, back up the existing Sensor Framework configuration file:
+
+```sh
+sudo cp /etc/config/sensor/sensor_rpi5.conf \
+    /etc/config/sensor/sensor_rpi5.conf.bak
+```
+
+Open the configuration file:
+
+```sh
+sudo vi /etc/config/sensor/sensor_rpi5.conf
+```
+
+Locate the existing USB camera configuration under `SENSOR_UNIT_5` and modify it as follows:
+
+```text
+# Overhead USB camera
+begin SENSOR_UNIT_5
+    type = usb_camera
+    name = overhead-camera
+    position = 0, 0, 0
+    direction = 0, 0, 0
+    default_video_resolution = 640, 480
+    default_video_format = ycbycr
+    create_window = false
+    default_video_framerate = 30
+    address = /dev/usb/io-usb-otg, 0, 1, -1, -1
+end SENSOR_UNIT_5
+```
+
+The `address` field follows this format:
+
+```text
+address = driver_path, bus, device, vendorID, deviceID
+```
+
+| Field | Example Value | Description |
+|---|---|---|
+| Driver path | `/dev/usb/io-usb-otg` | USB driver path |
+| Bus | `0` | USB bus number |
+| Device | `1` | USB device address |
+| Vendor ID | `-1` | Match any vendor ID |
+| Product ID | `-1` | Match any product ID |
+
+Replace the bus number and device address with the values identified for the overhead camera. A value of `-1` acts as a wildcard.
+
+Add a new sensor unit configuration for the wrist camera:
+
+```text
+# Wrist USB camera
+begin SENSOR_UNIT_8
+    type = usb_camera
+    name = wrist-camera
+    position = 0, 0, 0
+    direction = 0, 0, 0
+    default_video_resolution = 640, 480
+    default_video_format = ycbycr
+    create_window = false
+    default_video_framerate = 30
+    address = /dev/usb/io-usb-otg, 0, 2, -1, -1
+end SENSOR_UNIT_8
+```
+
+Replace the example bus number and device address with the actual values identified for the wrist camera.
+
+Ensure that `SENSOR_UNIT_8` is not already assigned to another sensor in the configuration file.
+
+Save the configuration file.
+
+If the Sensor Framework is already running, restart it to apply the updated configuration.
+
+#### Configure Camera IDs in PhoeniQX
+
+The sensor unit numbers correspond to the camera IDs used by PhoeniQX.
+
+By default, [`target/config/taskd.json.in`](../target/config/taskd.json.in) contains the following camera configuration:
+
+```json
+"cameras": {
+    "overhead_id": 5,
+    "wrist_id": 8
+}
+```
+
+If you followed the Sensor Framework configuration above, no changes are required. Otherwise, update the camera IDs to match the configured sensor unit numbers.
+
+During normal PhoeniQX operation, the Sensor Framework process is automatically launched and monitored by System Launch and Monitor (SLM).
+
+**Note:** USB device addresses may change after reconnecting the cameras or rebooting the Raspberry Pi. If camera acquisition fails or the camera feeds are swapped, run `usb` again and verify the Sensor Framework configuration.
+
+For more information, refer to the [QNX guide for configuring multiple camera sources on Raspberry Pi 5](https://qnx.github.io/codelabs/configure-multiple-camera-sources-on-RPI5/index.html).
+
 
 ### Install the USB Serial Driver (If Required)
 
