@@ -4,7 +4,7 @@
 
 *Rise from crashes.*
 
-PhoeniQX bridges probabilistic AI inference with predictable robot control through process-level fault isolation, automatic process recovery, and inference failover.
+PhoeniQX bridges AI-driven decision-making with reliable robot control through process-level fault isolation, automatic process recovery, and inference failover.
 
 ## Architecture
 
