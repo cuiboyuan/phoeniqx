@@ -85,7 +85,6 @@ target_include_directories(feetech PUBLIC
 
 
 find_package(Threads REQUIRED)
-include(CTest)
 
 add_library(pqx_common STATIC
     common/src/config.cpp
@@ -130,6 +129,3 @@ install(FILES "${PQX_CALIBRATION_CONFIG}"
     RENAME follower_arm.json
     COMPONENT config
 )
-
-# test
-# add_subdirectory(test)

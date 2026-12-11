@@ -279,19 +279,6 @@ private:
                 (position + 100.0) / 200.0 * range;
         }
 
-        // // Reject targets outside calibrated limits.
-        // if (raw < c.range_min || raw > c.range_max) {
-        //     throw std::runtime_error(
-        //         std::string(JOINT_NAMES[i]) +
-        //         ": target=" + std::to_string(position) +
-        //         ", raw_target=" + std::to_string(raw) +
-        //         ", allowed_range=[" +
-        //         std::to_string(c.range_min) + ", " +
-        //         std::to_string(c.range_max) + "]"
-        //     );
-        // }
-
-        // return static_cast<int>(raw);
         double clamped = std::clamp(
             raw,
             static_cast<double>(c.range_min),

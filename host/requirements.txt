@@ -6,4 +6,4 @@ python-multipart
 openai
 pydantic
 torch
-lerobot[smolvla,g05,dataset,molmoact2]
+lerobot[smolvla,g05,dataset,molmoact2]==0.7.0
