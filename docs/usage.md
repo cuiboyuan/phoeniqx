@@ -219,6 +219,45 @@ pidin ar | grep pqx
 
 The policy servers can then be stopped using `Ctrl+C` in their respective terminals.
 
+## Development Utilities
+
+### Standalone Robot Client
+
+`robot_client` is a standalone application retained for development and debugging. It captures camera frames, reads the robot's joint positions, requests policy inference, and optionally executes the returned actions within a single process.
+
+Unlike the PhoeniQX runtime, it does not provide process-level fault isolation or automatic process recovery.
+
+Before running `robot_client`, ensure that the required hardware drivers and policy server are running, and that `pqxrobotd` and `pqxtaskd` are stopped to avoid hardware access conflicts.
+
+From the PhoeniQX deployment directory on the QNX target, run:
+
+```bash
+./robot_client \
+    --task "Pick up the cube" \
+    --overhead-camera-id 5 \
+    --wrist-camera-id 8 \
+    --policy-server-ip <SERVER_IP> \
+    --policy-server-port 8000 \
+    --calibration-config config/follower_arm.json \
+    --robot-usb-port /dev/serusb1 \
+    --joint-units degrees \
+    --fps 10 \
+    --execution-horizon 10 \
+    --duration 30
+```
+
+By default, the client prints the inference latency and returned actions without executing them. To enable robot motion, append `--execute` to the command.
+
+Ensure that the camera IDs, serial device, camera orientation, and joint units match your hardware setup and policy configuration before enabling motion.
+
+To view all available command-line options, run:
+
+```bash
+./robot_client --help
+```
+
+The standalone client is not required for normal PhoeniQX operation.
+
 ---
 
 [Previous: Build and Deployment](build_and_deploy.md) | [Getting Started](getting_started.md)
