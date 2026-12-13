@@ -6,6 +6,9 @@
 
 PhoeniQX bridges AI-driven decision-making with reliable robot control through process-level fault isolation, automatic process recovery, and inference failover.
 
+**[Watch Demo](https://www.youtube.com/watch?v=Cj0n1RNBGew) | [Devpost Project](https://devpost.com/software/phoeniqx)**
+
+
 ## Architecture
 
 PhoeniQX consists of two main components: a robotics runtime running on a QNX target and an AI inference policy server running on a Linux or WSL host.
